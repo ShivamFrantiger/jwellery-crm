@@ -14,22 +14,22 @@ export const ORDER_STATUS_META: Record<
   { label: string; description: string; badgeClass: string }
 > = {
   quote_requested: {
-    label: 'Awaiting Shop Review',
+    label: 'Awaiting Shop Approval',
     description: 'Customer-submitted request; shop must set pricing and confirm',
     badgeClass: 'bg-violet-100 text-violet-800 border-violet-200',
   },
   pending: {
-    label: 'Pending Maker',
+    label: 'Approved – Assigning Maker',
     description: 'Order recorded; awaiting handover to maker',
     badgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
   },
   with_maker: {
-    label: 'With Maker',
+    label: 'In Making',
     description: 'In crafting with maker',
     badgeClass: 'bg-sky-100 text-sky-800 border-sky-200',
   },
   ready: {
-    label: 'Ready for Pickup',
+    label: 'Making Completed',
     description: 'Returned by maker; ready for customer',
     badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
   },

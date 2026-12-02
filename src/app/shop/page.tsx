@@ -194,7 +194,7 @@ async function ShopDeskContent() {
         <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-base font-semibold text-stone-900">
-              With Maker Queue
+              In Making Queue
             </h3>
             <Link
               href="/shop/orders?status=with_maker"
