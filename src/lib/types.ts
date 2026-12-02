@@ -114,3 +114,63 @@ export interface DailyReportResponse {
   days: DailyGoldReportRow[];
   shopSummary: CumulativeSummaryDTO;
 }
+
+export type ReportTab = 'total' | 'gold' | 'money';
+
+export interface ShopReportSummaryDTO extends CumulativeSummaryDTO {
+  total_gold_price: number;
+  total_settled: number;
+  collection_rate_pct: number;
+  unpaid_orders_count: number;
+  avg_order_value: number;
+  old_gold_entries_count: number;
+  avg_old_gold_depreciation_pct: number;
+  quote_requests_count: number;
+  cancelled_orders_count: number;
+}
+
+export interface ReportOrderRowDTO {
+  id: string;
+  order_date: string;
+  local_date: string;
+  customer_name: string;
+  customer_phone: string;
+  items_summary: string;
+  purities_summary: string;
+  total_pieces: number;
+  total_gold_tola: number;
+  old_gold_tola: number;
+  net_gold_tola: number;
+  total_gold_price: number;
+  total_making_charge: number;
+  total_amount: number;
+  advance_amount: number;
+  total_old_gold_value: number;
+  total_settled: number;
+  remaining_amount: number;
+  status: OrderStatus;
+}
+
+export interface PurityBreakdownRow {
+  purity: number;
+  label: string;
+  ordered_gold_tola: number;
+  old_gold_tola: number;
+}
+
+export interface StatusBreakdownRow {
+  status: OrderStatus;
+  count: number;
+  total_amount: number;
+  total_gold_tola: number;
+}
+
+export interface FullShopReportResponse {
+  from: string | null;
+  to: string | null;
+  summary: ShopReportSummaryDTO;
+  days: DailyGoldReportRow[];
+  orders: ReportOrderRowDTO[];
+  purityBreakdown: PurityBreakdownRow[];
+  statusBreakdown: StatusBreakdownRow[];
+}

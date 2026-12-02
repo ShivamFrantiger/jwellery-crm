@@ -8,6 +8,7 @@ import {
   calculateOldGoldValue,
   calculateOrderItemPricing,
   calculateOrderTotals,
+  formatPurity,
   normalizePhone,
   roundCurrency,
   roundTola,
@@ -20,10 +21,15 @@ import type {
   CustomerSummaryDTO,
   DailyGoldReportRow,
   DailyReportResponse,
+  FullShopReportResponse,
   OldGoldDTO,
   OrderDTO,
   OrderDetailDTO,
   OrderItemDTO,
+  PurityBreakdownRow,
+  ReportOrderRowDTO,
+  ShopReportSummaryDTO,
+  StatusBreakdownRow,
 } from './types';
 import type {
   ConfirmQuoteInput,
@@ -1143,4 +1149,323 @@ export function getTodayDateString(date: Date = new Date()): string {
   const month = parts.find((p) => p.type === 'month')?.value ?? '01';
   const day = parts.find((p) => p.type === 'day')?.value ?? '01';
   return `${year}-${month}-${day}`;
+}
+
+export async function getShopReportsData(params?: {
+  from?: string;
+  to?: string;
+}): Promise<FullShopReportResponse> {
+  await connectDB();
+
+  const preMatch: Record<string, unknown> = {};
+  if (params?.from || params?.to) {
+    const range: Record<string, Date> = {};
+    if (params.from) {
+      const d = new Date(`${params.from}T00:00:00.000Z`);
+      range.$gte = new Date(d.getTime() - 24 * 60 * 60 * 1000);
+    }
+    if (params.to) {
+      const d = new Date(`${params.to}T23:59:59.999Z`);
+      range.$lte = new Date(d.getTime() + 24 * 60 * 60 * 1000);
+    }
+    preMatch.order_date = range;
+  }
+
+  const pipeline: mongoose.PipelineStage[] = [];
+  if (Object.keys(preMatch).length > 0) {
+    pipeline.push({ $match: preMatch });
+  }
+
+  pipeline.push({
+    $addFields: {
+      local_date: {
+        $dateToString: {
+          format: '%Y-%m-%d',
+          date: '$order_date',
+          timezone: SHOP_CONFIG.timezone,
+        },
+      },
+    },
+  });
+
+  const dateFilter: Record<string, string> = {};
+  if (params?.from) dateFilter.$gte = params.from;
+  if (params?.to) dateFilter.$lte = params.to;
+  if (Object.keys(dateFilter).length > 0) {
+    pipeline.push({ $match: { local_date: dateFilter } });
+  }
+
+  pipeline.push(
+    { $sort: { order_date: -1, created_at: -1 } },
+    {
+      $lookup: {
+        from: 'customers',
+        localField: 'customer_id',
+        foreignField: '_id',
+        as: 'customer_doc',
+      },
+    },
+    {
+      $lookup: {
+        from: 'order_items',
+        localField: '_id',
+        foreignField: 'order_id',
+        as: 'items',
+      },
+    },
+    {
+      $lookup: {
+        from: 'old_gold',
+        localField: '_id',
+        foreignField: 'order_id',
+        as: 'old_gold_entries',
+      },
+    }
+  );
+
+  const allRows = await Order.aggregate(pipeline);
+
+  let quote_requests_count = 0;
+  let cancelled_orders_count = 0;
+
+  const statusMap = new Map<OrderStatus, StatusBreakdownRow>();
+  const purityMap = new Map<number, { ordered: number; oldGold: number }>();
+  const dayMap = new Map<
+    string,
+    {
+      order_count: number;
+      total_pieces: number;
+      requested_gold_tola: number;
+      old_gold_received_tola: number;
+      total_order_value: number;
+      total_advance_paid: number;
+      total_old_gold_credit: number;
+      total_remaining_balance: number;
+    }
+  >();
+
+  const orders: ReportOrderRowDTO[] = [];
+
+  let total_pieces = 0;
+  let total_gold_ordered_tola = 0;
+  let total_old_gold_given_tola = 0;
+  let total_gold_price = 0;
+  let total_making_charge = 0;
+  let total_order_value = 0;
+  let total_advance_paid = 0;
+  let total_old_gold_credit = 0;
+  let total_remaining_balance = 0;
+  let unpaid_orders_count = 0;
+  let old_gold_entries_count = 0;
+  let old_gold_depreciation_sum = 0;
+
+  for (const row of allRows) {
+    const status = row.status as OrderStatus;
+    if (status === 'quote_requested') {
+      quote_requests_count += 1;
+      continue;
+    }
+    if (status === 'cancelled') {
+      cancelled_orders_count += 1;
+      continue;
+    }
+
+    const rawCustomer = Array.isArray(row.customer_doc)
+      ? row.customer_doc[0]
+      : null;
+    const customerName = rawCustomer?.name ? String(rawCustomer.name) : 'Customer';
+    const customerPhone = rawCustomer?.phone ? String(rawCustomer.phone) : '';
+
+    const itemsList = Array.isArray(row.items) ? row.items : [];
+    const oldGoldList = Array.isArray(row.old_gold_entries)
+      ? row.old_gold_entries
+      : [];
+
+    let orderOldGoldTola = 0;
+    for (const og of oldGoldList) {
+      const ogTola = Number(og.gold_tola ?? 0);
+      orderOldGoldTola += ogTola;
+      old_gold_entries_count += 1;
+      old_gold_depreciation_sum += Number(og.depreciation_percentage ?? 0);
+
+      const ogPurity = Number(og.purity ?? 0);
+      if (ogPurity > 0) {
+        const entry = purityMap.get(ogPurity) ?? { ordered: 0, oldGold: 0 };
+        entry.oldGold += ogTola;
+        purityMap.set(ogPurity, entry);
+      }
+    }
+
+    const itemNames: string[] = [];
+    const puritySet = new Set<string>();
+    for (const item of itemsList) {
+      const qty = Number(item.quantity ?? 1);
+      itemNames.push(`${String(item.item_name ?? 'Item')} (${qty})`);
+      const p = Number(item.purity ?? 0);
+      if (p > 0) {
+        puritySet.add(formatPurity(p));
+        const entry = purityMap.get(p) ?? { ordered: 0, oldGold: 0 };
+        entry.ordered += Number(item.gold_tola ?? 0);
+        purityMap.set(p, entry);
+      }
+    }
+
+    const orderGoldTola = roundTola(Number(row.total_gold_tola ?? 0));
+    orderOldGoldTola = roundTola(orderOldGoldTola);
+    const orderNetGold = roundTola(orderGoldTola - orderOldGoldTola);
+    const orderGoldPrice = roundCurrency(Number(row.total_gold_price ?? 0));
+    const orderMaking = roundCurrency(Number(row.total_making_charge ?? 0));
+    const orderTotal = roundCurrency(Number(row.total_amount ?? 0));
+    const orderAdvance = roundCurrency(Number(row.advance_amount ?? 0));
+    const orderOldGoldValue = roundCurrency(Number(row.total_old_gold_value ?? 0));
+    const orderSettled = roundCurrency(orderAdvance + orderOldGoldValue);
+    const orderRemaining = roundCurrency(Number(row.remaining_amount ?? 0));
+    const orderPieces = Number(row.total_pieces ?? 0);
+    const localDate = String(row.local_date ?? '');
+
+    total_pieces += orderPieces;
+    total_gold_ordered_tola += orderGoldTola;
+    total_old_gold_given_tola += orderOldGoldTola;
+    total_gold_price += orderGoldPrice;
+    total_making_charge += orderMaking;
+    total_order_value += orderTotal;
+    total_advance_paid += orderAdvance;
+    total_old_gold_credit += orderOldGoldValue;
+    total_remaining_balance += orderRemaining;
+    if (orderRemaining > 0) unpaid_orders_count += 1;
+
+    const statusEntry = statusMap.get(status) ?? {
+      status,
+      count: 0,
+      total_amount: 0,
+      total_gold_tola: 0,
+    };
+    statusEntry.count += 1;
+    statusEntry.total_amount = roundCurrency(statusEntry.total_amount + orderTotal);
+    statusEntry.total_gold_tola = roundTola(
+      statusEntry.total_gold_tola + orderGoldTola
+    );
+    statusMap.set(status, statusEntry);
+
+    const dayEntry = dayMap.get(localDate) ?? {
+      order_count: 0,
+      total_pieces: 0,
+      requested_gold_tola: 0,
+      old_gold_received_tola: 0,
+      total_order_value: 0,
+      total_advance_paid: 0,
+      total_old_gold_credit: 0,
+      total_remaining_balance: 0,
+    };
+    dayEntry.order_count += 1;
+    dayEntry.total_pieces += orderPieces;
+    dayEntry.requested_gold_tola += orderGoldTola;
+    dayEntry.old_gold_received_tola += orderOldGoldTola;
+    dayEntry.total_order_value += orderTotal;
+    dayEntry.total_advance_paid += orderAdvance;
+    dayEntry.total_old_gold_credit += orderOldGoldValue;
+    dayEntry.total_remaining_balance += orderRemaining;
+    dayMap.set(localDate, dayEntry);
+
+    orders.push({
+      id: String(row._id),
+      order_date: isoStr(row.order_date),
+      local_date: localDate,
+      customer_name: customerName,
+      customer_phone: customerPhone,
+      items_summary: itemNames.join(', ') || '—',
+      purities_summary: Array.from(puritySet).join(', ') || '—',
+      total_pieces: orderPieces,
+      total_gold_tola: orderGoldTola,
+      old_gold_tola: orderOldGoldTola,
+      net_gold_tola: orderNetGold,
+      total_gold_price: orderGoldPrice,
+      total_making_charge: orderMaking,
+      total_amount: orderTotal,
+      advance_amount: orderAdvance,
+      total_old_gold_value: orderOldGoldValue,
+      total_settled: orderSettled,
+      remaining_amount: orderRemaining,
+      status,
+    });
+  }
+
+  total_gold_ordered_tola = roundTola(total_gold_ordered_tola);
+  total_old_gold_given_tola = roundTola(total_old_gold_given_tola);
+  total_order_value = roundCurrency(total_order_value);
+  total_advance_paid = roundCurrency(total_advance_paid);
+  total_old_gold_credit = roundCurrency(total_old_gold_credit);
+  const total_settled = roundCurrency(total_advance_paid + total_old_gold_credit);
+  total_remaining_balance = roundCurrency(total_remaining_balance);
+
+  const summary: ShopReportSummaryDTO = {
+    total_orders: orders.length,
+    total_pieces,
+    total_gold_ordered_tola,
+    total_old_gold_given_tola,
+    net_gold_needed_tola: roundTola(
+      total_gold_ordered_tola - total_old_gold_given_tola
+    ),
+    total_gold_price: roundCurrency(total_gold_price),
+    total_making_charge: roundCurrency(total_making_charge),
+    total_order_value,
+    total_advance_paid,
+    total_old_gold_credit,
+    total_settled,
+    total_remaining_balance,
+    collection_rate_pct:
+      total_order_value > 0
+        ? Math.min(100, Math.round((total_settled / total_order_value) * 1000) / 10)
+        : 0,
+    unpaid_orders_count,
+    avg_order_value:
+      orders.length > 0 ? roundCurrency(total_order_value / orders.length) : 0,
+    old_gold_entries_count,
+    avg_old_gold_depreciation_pct:
+      old_gold_entries_count > 0
+        ? Math.round((old_gold_depreciation_sum / old_gold_entries_count) * 10) / 10
+        : 0,
+    quote_requests_count,
+    cancelled_orders_count,
+  };
+
+  const days: DailyGoldReportRow[] = Array.from(dayMap.entries())
+    .sort((a, b) => b[0].localeCompare(a[0]))
+    .map(([date, d]) => {
+      const req = roundTola(d.requested_gold_tola);
+      const old = roundTola(d.old_gold_received_tola);
+      return {
+        date,
+        order_count: d.order_count,
+        total_pieces: d.total_pieces,
+        requested_gold_tola: req,
+        old_gold_received_tola: old,
+        net_gold_needed_tola: roundTola(req - old),
+        total_order_value: roundCurrency(d.total_order_value),
+        total_advance_paid: roundCurrency(d.total_advance_paid),
+        total_old_gold_credit: roundCurrency(d.total_old_gold_credit),
+        total_remaining_balance: roundCurrency(d.total_remaining_balance),
+      };
+    });
+
+  const purityBreakdown: PurityBreakdownRow[] = Array.from(purityMap.entries())
+    .sort((a, b) => b[0] - a[0])
+    .map(([purity, val]) => ({
+      purity,
+      label: formatPurity(purity),
+      ordered_gold_tola: roundTola(val.ordered),
+      old_gold_tola: roundTola(val.oldGold),
+    }));
+
+  const statusBreakdown = Array.from(statusMap.values());
+
+  return {
+    from: params?.from ?? null,
+    to: params?.to ?? null,
+    summary,
+    days,
+    orders,
+    purityBreakdown,
+    statusBreakdown,
+  };
 }
