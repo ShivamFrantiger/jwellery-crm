@@ -22,7 +22,10 @@ export async function GET(
       );
     }
 
-    return NextResponse.json({ order });
+    // Never expose maker identity to customers
+    return NextResponse.json({
+      order: { ...order, maker_id: null, maker: null },
+    });
   } catch (error) {
     return handleApiError(error);
   }

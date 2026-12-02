@@ -5,7 +5,12 @@ import { connection } from 'next/server';
 import { ArrowLeft } from 'lucide-react';
 import { DatabaseBanner, StatusBadge } from '@/components/StatusBadge';
 import { formatDisplayDate } from '@/lib/date';
-import { formatCurrency, formatPurity, formatTola } from '@/lib/pricing';
+import {
+  calculateOrderFinalAmounts,
+  formatCurrency,
+  formatPurity,
+  formatTola,
+} from '@/lib/pricing';
 import { getOrderDetail } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 import { getCustomerSession } from '@/lib/session';
@@ -154,36 +159,44 @@ async function PortalOrderDetailContent({
           </section>
         )}
 
-        {!isQuote && (
-          <section className="mt-8 flex justify-end border-t border-stone-200 pt-6">
-            <dl className="w-full max-w-xs space-y-2 text-sm">
-              <div className="flex justify-between">
-                <dt className="text-stone-600">Grand Total</dt>
-                <dd className="tabular-nums font-semibold text-stone-900">
-                  {formatCurrency(order.total_amount)}
-                </dd>
-              </div>
-              <div className="flex justify-between text-stone-600">
-                <dt>Paid via Cash</dt>
-                <dd className="tabular-nums">
-                  {formatCurrency(order.advance_amount)}
-                </dd>
-              </div>
-              <div className="flex justify-between text-emerald-700">
-                <dt>Paid via Old Gold</dt>
-                <dd className="tabular-nums">
-                  {formatCurrency(order.total_old_gold_value)}
-                </dd>
-              </div>
-              <div className="flex justify-between border-t border-stone-300 pt-2 text-base font-bold text-amber-900">
-                <dt>Remaining Balance Due</dt>
-                <dd className="tabular-nums">
-                  {formatCurrency(order.remaining_amount)}
-                </dd>
-              </div>
-            </dl>
-          </section>
-        )}
+        {!isQuote && (() => {
+          const { grand_total: grandTotal, remaining_due: remainingDue } =
+            calculateOrderFinalAmounts({
+              subtotal: order.total_amount,
+              advance_amount: order.advance_amount,
+              total_old_gold_value: order.total_old_gold_value,
+            });
+          return (
+            <section className="mt-8 flex justify-end border-t border-stone-200 pt-6">
+              <dl className="w-full max-w-xs space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <dt className="text-stone-600">Grand Total</dt>
+                  <dd className="tabular-nums font-semibold text-stone-900">
+                    {formatCurrency(grandTotal)}
+                  </dd>
+                </div>
+                <div className="flex justify-between text-stone-600">
+                  <dt>Paid via Cash</dt>
+                  <dd className="tabular-nums">
+                    {formatCurrency(order.advance_amount)}
+                  </dd>
+                </div>
+                <div className="flex justify-between text-emerald-700">
+                  <dt>Paid via Old Gold</dt>
+                  <dd className="tabular-nums">
+                    {formatCurrency(order.total_old_gold_value)}
+                  </dd>
+                </div>
+                <div className="flex justify-between border-t border-stone-300 pt-2 text-base font-bold text-amber-900">
+                  <dt>Remaining Balance Due</dt>
+                  <dd className="tabular-nums">
+                    {formatCurrency(remainingDue)}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          );
+        })()}
       </article>
     </div>
   );

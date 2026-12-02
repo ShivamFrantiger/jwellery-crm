@@ -1,11 +1,12 @@
 import mongoose, { Types } from 'mongoose';
-import { Constant, Customer, OldGold, Order, OrderItem } from '@/models';
+import { Constant, Customer, Maker, OldGold, Order, OrderItem } from '@/models';
 import { AppError } from './api-response';
 import { SHOP_CONFIG } from './config';
 import { connectDB } from './db';
 import type { OrderStatus } from './order-status';
 import {
   calculateOldGoldValue,
+  calculateOrderFinalAmounts,
   calculateOrderItemPricing,
   calculateOrderTotals,
   formatPurity,
@@ -22,6 +23,9 @@ import type {
   DailyGoldReportRow,
   DailyReportResponse,
   FullShopReportResponse,
+  MakerDTO,
+  MakerOrderAssignmentDTO,
+  MakerWorkloadDTO,
   OldGoldDTO,
   OrderDTO,
   OrderDetailDTO,
@@ -34,8 +38,10 @@ import type {
 import type {
   ConfirmQuoteInput,
   ConstantsInput,
+  CreateMakerInput,
   CreateOrderInput,
   CreateQuoteRequestInput,
+  UpdateMakerInput,
   UpdateOrderInput,
 } from './validation';
 
@@ -74,6 +80,15 @@ function mapCustomer(doc: RawDoc): CustomerDTO {
   };
 }
 
+function mapMaker(doc: RawDoc): MakerDTO {
+  return {
+    id: idStr(doc._id),
+    name: String(doc.name),
+    phone: String(doc.phone),
+    address: String(doc.address ?? ''),
+  };
+}
+
 function mapOrderItem(doc: RawDoc): OrderItemDTO {
   return {
     id: idStr(doc._id),
@@ -107,8 +122,14 @@ function mapOldGold(doc: RawDoc): OldGoldDTO {
 function mapOrder(
   doc: RawDoc,
   customer: CustomerDTO | null,
-  totalOldGoldTola: number
+  totalOldGoldTola: number,
+  maker: MakerDTO | null = null
 ): OrderDTO {
+  const rawMakerId = doc.maker_id
+    ? typeof doc.maker_id === 'object' && '_id' in doc.maker_id
+      ? idStr((doc.maker_id as RawDoc)._id)
+      : idStr(doc.maker_id)
+    : null;
   return {
     id: idStr(doc._id),
     customer_id: idStr(
@@ -119,6 +140,8 @@ function mapOrder(
         : doc.customer_id
     ),
     customer,
+    maker_id: rawMakerId,
+    maker,
     order_date: isoStr(doc.order_date),
     gold_rate_per_tola: Number(doc.gold_rate_per_tola),
     total_gold_tola: Number(doc.total_gold_tola),
@@ -137,6 +160,20 @@ function mapOrder(
     created_at: isoStr(doc.created_at),
     updated_at: isoStr(doc.updated_at),
   };
+}
+
+async function resolveMakerObjectId(
+  makerId: string | null | undefined
+): Promise<Types.ObjectId | null> {
+  if (!makerId) return null;
+  if (!Types.ObjectId.isValid(makerId)) {
+    throw new AppError('Invalid maker ID', 400, 'INVALID_MAKER');
+  }
+  const exists = await Maker.exists({ _id: makerId });
+  if (!exists) {
+    throw new AppError('Selected maker not found', 404, 'MAKER_NOT_FOUND');
+  }
+  return new Types.ObjectId(makerId);
 }
 
 export async function getActiveConstants(): Promise<ConstantDTO | null> {
@@ -249,8 +286,9 @@ export async function createOrderTransactional(
   const expectedDeliveryDate = input.expected_delivery_date
     ? new Date(input.expected_delivery_date)
     : null;
+  const makerObjectId = await resolveMakerObjectId(input.maker_id);
   const status: OrderStatus =
-    input.status ?? (expectedDeliveryDate ? 'with_maker' : 'pending');
+    input.status ?? (makerObjectId ? 'with_maker' : 'pending');
 
   const session = await mongoose.startSession();
   let createdOrderId = '';
@@ -270,6 +308,7 @@ export async function createOrderTransactional(
         [
           {
             customer_id: customer._id,
+            maker_id: makerObjectId,
             order_date: orderDate,
             gold_rate_per_tola: orderGoldRate,
             total_gold_tola: totals.total_gold_tola,
@@ -459,7 +498,8 @@ export async function getOrdersForCustomer(
     const oldGoldTola = oldGoldEntries.reduce((s, g) => s + g.gold_tola, 0);
 
     return {
-      ...mapOrder(orderDoc as unknown as RawDoc, null, oldGoldTola),
+      ...mapOrder(orderDoc as unknown as RawDoc, null, oldGoldTola, null),
+      maker_id: null,
       items,
       old_gold_entries: oldGoldEntries,
     };
@@ -560,6 +600,7 @@ export async function confirmQuoteOrder(
       const expectedDeliveryDate = input.expected_delivery_date
         ? new Date(input.expected_delivery_date)
         : null;
+      const makerObjectId = await resolveMakerObjectId(input.maker_id);
 
       existingOrder.gold_rate_per_tola = orderGoldRate;
       existingOrder.total_gold_tola = totals.total_gold_tola;
@@ -571,7 +612,8 @@ export async function confirmQuoteOrder(
       existingOrder.total_old_gold_value = totals.total_old_gold_value;
       existingOrder.remaining_amount = totals.remaining_amount;
       existingOrder.expected_delivery_date = expectedDeliveryDate;
-      existingOrder.status = expectedDeliveryDate ? 'with_maker' : 'pending';
+      existingOrder.maker_id = makerObjectId;
+      existingOrder.status = makerObjectId ? 'with_maker' : 'pending';
 
       await existingOrder.save({ session });
     });
@@ -586,6 +628,7 @@ export async function listOrders(filters?: {
   status?: OrderStatus;
   phone?: string;
   date?: string;
+  makerId?: string;
   limit?: number;
 }): Promise<OrderDTO[]> {
   await connectDB();
@@ -593,6 +636,9 @@ export async function listOrders(filters?: {
   const match: Record<string, unknown> = {};
   if (filters?.status) {
     match.status = filters.status;
+  }
+  if (filters?.makerId && Types.ObjectId.isValid(filters.makerId)) {
+    match.maker_id = new Types.ObjectId(filters.makerId);
   }
 
   if (filters?.phone?.trim()) {
@@ -650,6 +696,22 @@ export async function listOrders(filters?: {
     },
     {
       $lookup: {
+        from: 'makers',
+        localField: 'maker_id',
+        foreignField: '_id',
+        as: 'maker_doc',
+      },
+    },
+    {
+      $lookup: {
+        from: 'makers',
+        localField: 'maker_id',
+        foreignField: '_id',
+        as: 'maker_doc',
+      },
+    },
+    {
+      $lookup: {
         from: 'old_gold',
         localField: '_id',
         foreignField: 'order_id',
@@ -667,6 +729,8 @@ export async function listOrders(filters?: {
     const customer = rawCustomer
       ? mapCustomer(rawCustomer as unknown as RawDoc)
       : null;
+    const rawMaker = Array.isArray(row.maker_doc) ? row.maker_doc[0] : null;
+    const maker = rawMaker ? mapMaker(rawMaker as unknown as RawDoc) : null;
     const oldGoldTola = Array.isArray(row.old_gold_entries)
       ? row.old_gold_entries.reduce(
           (sum: number, g: { gold_tola?: number }) =>
@@ -674,7 +738,7 @@ export async function listOrders(filters?: {
           0
         )
       : 0;
-    return mapOrder(row as RawDoc, customer, oldGoldTola);
+    return mapOrder(row as RawDoc, customer, oldGoldTola, maker);
   });
 }
 
@@ -686,6 +750,7 @@ export async function getOrderDetail(
 
   const orderDoc = await Order.findById(orderId)
     .populate('customer_id')
+    .populate('maker_id')
     .lean();
   if (!orderDoc) return null;
 
@@ -698,6 +763,10 @@ export async function getOrderDetail(
   const customer =
     rawCustomer && '_id' in rawCustomer ? mapCustomer(rawCustomer) : null;
 
+  const rawMaker = orderDoc.maker_id as unknown as RawDoc | null;
+  const maker =
+    rawMaker && '_id' in rawMaker ? mapMaker(rawMaker) : null;
+
   const items = itemDocs.map((d) => mapOrderItem(d as unknown as RawDoc));
   const oldGoldEntries = oldGoldDocs.map((d) =>
     mapOldGold(d as unknown as RawDoc)
@@ -708,7 +777,7 @@ export async function getOrderDetail(
   );
 
   return {
-    ...mapOrder(orderDoc as unknown as RawDoc, customer, totalOldGoldTola),
+    ...mapOrder(orderDoc as unknown as RawDoc, customer, totalOldGoldTola, maker),
     items,
     old_gold_entries: oldGoldEntries,
   };
@@ -724,8 +793,34 @@ export async function updateOrder(
   const existing = await Order.findById(orderId);
   if (!existing) return null;
 
+  if (input.maker_id !== undefined) {
+    const makerObjectId = await resolveMakerObjectId(input.maker_id);
+    existing.maker_id = makerObjectId;
+    if (
+      makerObjectId &&
+      existing.status === 'pending' &&
+      (input.status === undefined || input.status === 'pending')
+    ) {
+      existing.status = 'with_maker';
+    } else if (
+      !makerObjectId &&
+      existing.status === 'with_maker' &&
+      input.status === undefined
+    ) {
+      existing.status = 'pending';
+    }
+  }
+
   if (input.status !== undefined) {
-    existing.status = input.status;
+    if (
+      !(
+        input.maker_id &&
+        existing.status === 'with_maker' &&
+        input.status === 'pending'
+      )
+    ) {
+      existing.status = input.status;
+    }
     if (
       input.status === 'delivered' &&
       input.actual_delivery_date === undefined &&
@@ -850,6 +945,7 @@ export async function lookupCustomerByPhone(
 
   const customer = mapCustomer(customerDoc as unknown as RawDoc);
   const orderDocs = await Order.find({ customer_id: customerDoc._id })
+    .populate('maker_id')
     .sort({ order_date: -1, created_at: -1 })
     .lean();
 
@@ -883,8 +979,12 @@ export async function lookupCustomerByPhone(
     const oldGoldEntries = oldGoldByOrder.get(oid) ?? [];
     const oldGoldTola = oldGoldEntries.reduce((s, g) => s + g.gold_tola, 0);
 
+    const rawMaker = orderDoc.maker_id as unknown as RawDoc | null;
+    const maker =
+      rawMaker && '_id' in rawMaker ? mapMaker(rawMaker) : null;
+
     return {
-      ...mapOrder(orderDoc as unknown as RawDoc, customer, oldGoldTola),
+      ...mapOrder(orderDoc as unknown as RawDoc, customer, oldGoldTola, maker),
       items,
       old_gold_entries: oldGoldEntries,
     };
@@ -963,22 +1063,38 @@ export async function listCustomersWithStats(
     { $limit: 100 },
   ]);
 
-  return rows.map((row) => ({
-    id: String(row._id),
-    name: String(row.name),
-    phone: String(row.phone),
-    created_at: isoStr(row.created_at),
-    total_orders: Number(row.total_orders ?? 0),
-    total_gold_ordered_tola: roundTola(Number(row.total_gold_ordered_tola ?? 0)),
-    total_old_gold_given_tola: roundTola(
-      Number(row.total_old_gold_given_tola ?? 0)
-    ),
-    total_order_value: roundCurrency(Number(row.total_order_value ?? 0)),
-    total_remaining_balance: roundCurrency(
-      Number(row.total_remaining_balance ?? 0)
-    ),
-    last_order_date: nullableIsoStr(row.last_order_date),
-  }));
+  return rows.map((row) => {
+    const activeOrders = Array.isArray(row.active_orders)
+      ? row.active_orders
+      : [];
+    let totalOrderValue = 0;
+    let totalRemainingBalance = 0;
+    for (const o of activeOrders) {
+      const { grand_total, remaining_due } = calculateOrderFinalAmounts({
+        subtotal: Number(o.total_amount ?? 0),
+        advance_amount: Number(o.advance_amount ?? 0),
+        total_old_gold_value: Number(o.total_old_gold_value ?? 0),
+      });
+      totalOrderValue += grand_total;
+      totalRemainingBalance += remaining_due;
+    }
+    return {
+      id: String(row._id),
+      name: String(row.name),
+      phone: String(row.phone),
+      created_at: isoStr(row.created_at),
+      total_orders: Number(row.total_orders ?? 0),
+      total_gold_ordered_tola: roundTola(
+        Number(row.total_gold_ordered_tola ?? 0)
+      ),
+      total_old_gold_given_tola: roundTola(
+        Number(row.total_old_gold_given_tola ?? 0)
+      ),
+      total_order_value: roundCurrency(totalOrderValue),
+      total_remaining_balance: roundCurrency(totalRemainingBalance),
+      last_order_date: nullableIsoStr(row.last_order_date),
+    };
+  });
 }
 
 export async function getDailyGoldDemandReport(params?: {
@@ -1114,6 +1230,16 @@ export async function getDailyGoldDemandReport(params?: {
 
   const ordered = roundTola(Number(shopAgg?.total_gold_ordered_tola ?? 0));
   const oldGold = roundTola(Number(shopAgg?.total_old_gold_given_tola ?? 0));
+  const shopAdvancePaid = roundCurrency(Number(shopAgg?.total_advance_paid ?? 0));
+  const shopOldGoldCredit = roundCurrency(
+    Number(shopAgg?.total_old_gold_credit ?? 0)
+  );
+  const { grand_total: shopGrandTotal, remaining_due: shopRemainingDue } =
+    calculateOrderFinalAmounts({
+      subtotal: Number(shopAgg?.total_order_value ?? 0),
+      advance_amount: shopAdvancePaid,
+      total_old_gold_value: shopOldGoldCredit,
+    });
 
   const shopSummary: CumulativeSummaryDTO = {
     total_orders: Number(shopAgg?.total_orders ?? 0),
@@ -1121,17 +1247,13 @@ export async function getDailyGoldDemandReport(params?: {
     total_gold_ordered_tola: ordered,
     total_old_gold_given_tola: oldGold,
     net_gold_needed_tola: roundTola(ordered - oldGold),
-    total_order_value: roundCurrency(Number(shopAgg?.total_order_value ?? 0)),
+    total_order_value: shopGrandTotal,
     total_making_charge: roundCurrency(
       Number(shopAgg?.total_making_charge ?? 0)
     ),
-    total_advance_paid: roundCurrency(Number(shopAgg?.total_advance_paid ?? 0)),
-    total_old_gold_credit: roundCurrency(
-      Number(shopAgg?.total_old_gold_credit ?? 0)
-    ),
-    total_remaining_balance: roundCurrency(
-      Number(shopAgg?.total_remaining_balance ?? 0)
-    ),
+    total_advance_paid: shopAdvancePaid,
+    total_old_gold_credit: shopOldGoldCredit,
+    total_remaining_balance: shopRemainingDue,
   };
 
   return { days, shopSummary };
@@ -1207,6 +1329,22 @@ export async function getShopReportsData(params?: {
     },
     {
       $lookup: {
+        from: 'makers',
+        localField: 'maker_id',
+        foreignField: '_id',
+        as: 'maker_doc',
+      },
+    },
+    {
+      $lookup: {
+        from: 'makers',
+        localField: 'maker_id',
+        foreignField: '_id',
+        as: 'maker_doc',
+      },
+    },
+    {
+      $lookup: {
         from: 'order_items',
         localField: '_id',
         foreignField: 'order_id',
@@ -1275,6 +1413,8 @@ export async function getShopReportsData(params?: {
       : null;
     const customerName = rawCustomer?.name ? String(rawCustomer.name) : 'Customer';
     const customerPhone = rawCustomer?.phone ? String(rawCustomer.phone) : '';
+    const rawMaker = Array.isArray(row.maker_doc) ? row.maker_doc[0] : null;
+    const makerName = rawMaker?.name ? String(rawMaker.name) : null;
 
     const itemsList = Array.isArray(row.items) ? row.items : [];
     const oldGoldList = Array.isArray(row.old_gold_entries)
@@ -1315,11 +1455,15 @@ export async function getShopReportsData(params?: {
     const orderNetGold = roundTola(orderGoldTola - orderOldGoldTola);
     const orderGoldPrice = roundCurrency(Number(row.total_gold_price ?? 0));
     const orderMaking = roundCurrency(Number(row.total_making_charge ?? 0));
-    const orderTotal = roundCurrency(Number(row.total_amount ?? 0));
     const orderAdvance = roundCurrency(Number(row.advance_amount ?? 0));
     const orderOldGoldValue = roundCurrency(Number(row.total_old_gold_value ?? 0));
     const orderSettled = roundCurrency(orderAdvance + orderOldGoldValue);
-    const orderRemaining = roundCurrency(Number(row.remaining_amount ?? 0));
+    const { grand_total: orderTotal, remaining_due: orderRemaining } =
+      calculateOrderFinalAmounts({
+        subtotal: Number(row.total_amount ?? 0),
+        advance_amount: orderAdvance,
+        total_old_gold_value: orderOldGoldValue,
+      });
     const orderPieces = Number(row.total_pieces ?? 0);
     const localDate = String(row.local_date ?? '');
 
@@ -1373,6 +1517,7 @@ export async function getShopReportsData(params?: {
       local_date: localDate,
       customer_name: customerName,
       customer_phone: customerPhone,
+      maker_name: makerName,
       items_summary: itemNames.join(', ') || '—',
       purities_summary: Array.from(puritySet).join(', ') || '—',
       total_pieces: orderPieces,
@@ -1468,4 +1613,171 @@ export async function getShopReportsData(params?: {
     purityBreakdown,
     statusBreakdown,
   };
+}
+
+export async function listMakers(): Promise<MakerDTO[]> {
+  await connectDB();
+  const docs = await Maker.find().sort({ name: 1 }).lean();
+  return docs.map((d) => mapMaker(d as unknown as RawDoc));
+}
+
+export async function createMaker(input: CreateMakerInput): Promise<MakerDTO> {
+  await connectDB();
+  const phone = normalizePhone(input.phone);
+  const existing = await Maker.findOne({ phone }).lean();
+  if (existing) {
+    throw new AppError(
+      'A maker with this phone number already exists.',
+      409,
+      'DUPLICATE_MAKER_PHONE'
+    );
+  }
+  const doc = await Maker.create({
+    name: input.name.trim(),
+    phone,
+    address: (input.address ?? '').trim(),
+  });
+  return mapMaker(doc.toObject() as unknown as RawDoc);
+}
+
+export async function updateMaker(
+  makerId: string,
+  input: UpdateMakerInput
+): Promise<MakerDTO | null> {
+  if (!Types.ObjectId.isValid(makerId)) return null;
+  await connectDB();
+
+  const existing = await Maker.findById(makerId);
+  if (!existing) return null;
+
+  if (input.phone !== undefined) {
+    const phone = normalizePhone(input.phone);
+    const conflict = await Maker.findOne({
+      phone,
+      _id: { $ne: existing._id },
+    }).lean();
+    if (conflict) {
+      throw new AppError(
+        'Another maker with this phone number already exists.',
+        409,
+        'DUPLICATE_MAKER_PHONE'
+      );
+    }
+    existing.phone = phone;
+  }
+
+  if (input.name !== undefined) {
+    existing.name = input.name.trim();
+  }
+  if (input.address !== undefined) {
+    existing.address = input.address.trim();
+  }
+
+  await existing.save();
+  return mapMaker(existing.toObject() as unknown as RawDoc);
+}
+
+export async function deleteMaker(makerId: string): Promise<boolean> {
+  if (!Types.ObjectId.isValid(makerId)) return false;
+  await connectDB();
+
+  const assignedCount = await Order.countDocuments({ maker_id: makerId });
+  if (assignedCount > 0) {
+    throw new AppError(
+      `Cannot delete maker: ${assignedCount} order(s) are currently or historically assigned to this maker.`,
+      409,
+      'MAKER_HAS_ORDERS'
+    );
+  }
+
+  const deleted = await Maker.findByIdAndDelete(makerId);
+  return Boolean(deleted);
+}
+
+export async function listMakersWithWorkload(): Promise<MakerWorkloadDTO[]> {
+  await connectDB();
+  const makers = await Maker.find().sort({ name: 1 }).lean();
+  if (makers.length === 0) return [];
+
+  const makerIds = makers.map((m) => m._id);
+  const orderDocs = await Order.find({
+    maker_id: { $in: makerIds },
+    status: { $ne: 'cancelled' },
+  })
+    .populate('customer_id')
+    .sort({ expected_delivery_date: 1, order_date: -1 })
+    .lean();
+
+  const orderIds = orderDocs.map((o) => o._id);
+  const itemDocs =
+    orderIds.length > 0
+      ? await OrderItem.find({ order_id: { $in: orderIds } }).lean()
+      : [];
+
+  const itemsByOrder = new Map<
+    string,
+    MakerOrderAssignmentDTO['items']
+  >();
+  for (const item of itemDocs) {
+    const oid = String(item.order_id);
+    const list = itemsByOrder.get(oid) ?? [];
+    list.push({
+      id: String(item._id),
+      item_name: String(item.item_name),
+      quantity: Number(item.quantity),
+      gold_tola: Number(item.gold_tola),
+      purity: Number(item.purity),
+    });
+    itemsByOrder.set(oid, list);
+  }
+
+  const activeByMaker = new Map<string, MakerOrderAssignmentDTO[]>();
+  const completedByMaker = new Map<string, MakerOrderAssignmentDTO[]>();
+
+  for (const orderDoc of orderDocs) {
+    const mid = String(orderDoc.maker_id);
+    const oid = String(orderDoc._id);
+    const rawCust = orderDoc.customer_id as unknown as RawDoc | null;
+    const assignment: MakerOrderAssignmentDTO = {
+      id: oid,
+      order_date: isoStr(orderDoc.order_date),
+      expected_delivery_date: nullableIsoStr(orderDoc.expected_delivery_date),
+      status: orderDoc.status as OrderStatus,
+      total_gold_tola: roundTola(Number(orderDoc.total_gold_tola ?? 0)),
+      total_pieces: Number(orderDoc.total_pieces ?? 0),
+      customer_name: rawCust?.name ? String(rawCust.name) : 'Customer',
+      customer_phone: rawCust?.phone ? String(rawCust.phone) : '',
+      items: itemsByOrder.get(oid) ?? [],
+    };
+
+    if (orderDoc.status === 'with_maker' || orderDoc.status === 'pending') {
+      const list = activeByMaker.get(mid) ?? [];
+      list.push(assignment);
+      activeByMaker.set(mid, list);
+    } else if (orderDoc.status === 'ready' || orderDoc.status === 'delivered') {
+      const list = completedByMaker.get(mid) ?? [];
+      list.push(assignment);
+      completedByMaker.set(mid, list);
+    }
+  }
+
+  return makers.map((m) => {
+    const mid = String(m._id);
+    const activeOrders = activeByMaker.get(mid) ?? [];
+    const completedOrders = completedByMaker.get(mid) ?? [];
+    const activeGoldTola = roundTola(
+      activeOrders.reduce((s, o) => s + o.total_gold_tola, 0)
+    );
+    const activePieces = activeOrders.reduce((s, o) => s + o.total_pieces, 0);
+
+    return {
+      ...mapMaker(m as unknown as RawDoc),
+      active_orders_count: activeOrders.length,
+      completed_orders_count: completedOrders.length,
+      active_gold_tola: activeGoldTola,
+      active_pieces: activePieces,
+      active_orders: activeOrders,
+      completed_orders: completedOrders,
+    };
+  });
 }

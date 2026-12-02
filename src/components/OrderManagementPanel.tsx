@@ -9,8 +9,12 @@ import {
   ORDER_STATUS_META,
   type OrderStatus,
 } from '@/lib/order-status';
-import { calculateOldGoldValue, formatCurrency } from '@/lib/pricing';
-import type { OrderDetailDTO } from '@/lib/types';
+import {
+  calculateOldGoldValue,
+  calculateOrderFinalAmounts,
+  formatCurrency,
+} from '@/lib/pricing';
+import type { MakerDTO, OrderDetailDTO } from '@/lib/types';
 
 export function PrintBillButton() {
   return (
@@ -25,9 +29,16 @@ export function PrintBillButton() {
   );
 }
 
-export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
+export function OrderManagementPanel({
+  order,
+  makers,
+}: {
+  order: OrderDetailDTO;
+  makers: MakerDTO[];
+}) {
   const router = useRouter();
   const [status, setStatus] = useState<OrderStatus>(order.status);
+  const [makerId, setMakerId] = useState<string>(order.maker_id ?? '');
   const [expectedDate, setExpectedDate] = useState(
     toDateInputValue(order.expected_delivery_date)
   );
@@ -46,6 +57,12 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const { remaining_due: remainingDue } = calculateOrderFinalAmounts({
+    subtotal: order.total_amount,
+    advance_amount: order.advance_amount,
+    total_old_gold_value: order.total_old_gold_value,
+  });
 
   async function patchOrder(payload: Record<string, unknown>, successText: string) {
     setError(null);
@@ -66,6 +83,7 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
       setMessage(successText);
       if (data.order) {
         setStatus(data.order.status);
+        setMakerId(data.order.maker_id ?? '');
         setExpectedDate(toDateInputValue(data.order.expected_delivery_date));
         setActualDate(toDateInputValue(data.order.actual_delivery_date));
       }
@@ -82,11 +100,12 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
     patchOrder(
       {
         status,
+        maker_id: makerId || null,
         expected_delivery_date: expectedDate || null,
         actual_delivery_date: actualDate || null,
         notes,
       },
-      'Maker status and order timeline updated.'
+      'Maker assignment and order status updated.'
     );
   }
 
@@ -203,8 +222,30 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
 
       <form
         onSubmit={handleSaveWorkflow}
-        className="grid grid-cols-1 gap-4 sm:grid-cols-3"
+        className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
       >
+        <label className="block">
+          <span className="text-xs font-medium text-stone-700">Assigned Maker</span>
+          <select
+            value={makerId}
+            onChange={(e) => {
+              const nextMakerId = e.target.value;
+              setMakerId(nextMakerId);
+              if (nextMakerId && status === 'pending') {
+                setStatus('with_maker');
+              }
+            }}
+            className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-amber-600 focus:outline-none"
+          >
+            <option value="">Unassigned</option>
+            {makers.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.phone})
+              </option>
+            ))}
+          </select>
+        </label>
+
         <label className="block">
           <span className="text-xs font-medium text-stone-700">Order Status</span>
           <select
@@ -267,7 +308,7 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
         </div>
       </form>
 
-      {order.remaining_amount > 0 && order.status !== 'cancelled' && (
+      {remainingDue > 0 && order.status !== 'cancelled' && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {/* Option 1: Cash Received */}
           <div className="flex flex-col justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50 p-4">
@@ -279,7 +320,7 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
                 <span className="text-xs text-stone-600">
                   Due:{' '}
                   <strong className="tabular-nums text-amber-900">
-                    {formatCurrency(order.remaining_amount)}
+                    {formatCurrency(remainingDue)}
                   </strong>
                 </span>
               </div>
@@ -315,7 +356,7 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => handleRecordPayment(order.remaining_amount)}
+                  onClick={() => handleRecordPayment(remainingDue)}
                   className="rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-medium text-emerald-900 hover:bg-emerald-100 disabled:opacity-50"
                 >
                   Settle Full Cash
@@ -401,10 +442,10 @@ export function OrderManagementPanel({ order }: { order: OrderDetailDTO }) {
 
             <div className="flex items-center justify-between gap-2 pt-1">
               <div className="text-xs text-stone-600">
-                New Balance:{' '}
+                Due Balance:{' '}
                 <strong className="tabular-nums text-stone-900">
                   {formatCurrency(
-                    Math.max(0, order.remaining_amount - liveOldGoldValue)
+                    Math.max(0, remainingDue - liveOldGoldValue)
                   )}
                 </strong>
               </div>

@@ -6,7 +6,11 @@ import { MorningRateCard } from '@/components/MorningRateCard';
 import { PhoneQuickLookup } from '@/components/PhoneQuickLookup';
 import { DatabaseBanner, StatusBadge } from '@/components/StatusBadge';
 import { formatDisplayDate } from '@/lib/date';
-import { formatCurrency, formatTola } from '@/lib/pricing';
+import {
+  calculateOrderFinalAmounts,
+  formatCurrency,
+  formatTola,
+} from '@/lib/pricing';
 import {
   getActiveConstants,
   getDailyGoldDemandReport,
@@ -141,12 +145,22 @@ async function ShopDeskContent() {
                     <th className="pb-2 font-medium">Gold</th>
                     <th className="pb-2 font-medium">Total</th>
                     <th className="pb-2 font-medium">Remaining</th>
+                    <th className="pb-2 font-medium">Maker</th>
                     <th className="pb-2 font-medium">Status</th>
                     <th className="pb-2 text-right font-medium">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
-                  {recentOrders.map((order) => (
+                  {recentOrders.map((order) => {
+                    const {
+                      grand_total: grandTotal,
+                      remaining_due: remainingDue,
+                    } = calculateOrderFinalAmounts({
+                      subtotal: order.total_amount,
+                      advance_amount: order.advance_amount,
+                      total_old_gold_value: order.total_old_gold_value,
+                    });
+                    return (
                     <tr key={order.id} className="hover:bg-stone-50">
                       <td className="py-2.5 pr-3">
                         <Link
@@ -167,10 +181,22 @@ async function ShopDeskContent() {
                         </div>
                       </td>
                       <td className="py-2.5 pr-3 tabular-nums font-medium text-stone-900">
-                        {formatCurrency(order.total_amount)}
+                        {formatCurrency(grandTotal)}
                       </td>
                       <td className="py-2.5 pr-3 tabular-nums text-stone-700">
-                        {formatCurrency(order.remaining_amount)}
+                        {formatCurrency(remainingDue)}
+                      </td>
+                      <td className="py-2.5 pr-3 text-xs">
+                        {order.maker ? (
+                          <Link
+                            href={`/shop/orders?makerId=${order.maker.id}`}
+                            className="font-medium text-amber-800 hover:underline"
+                          >
+                            {order.maker.name}
+                          </Link>
+                        ) : (
+                          <span className="text-stone-400">Unassigned</span>
+                        )}
                       </td>
                       <td className="py-2.5 pr-3">
                         <StatusBadge status={order.status} />
@@ -184,7 +210,8 @@ async function ShopDeskContent() {
                         </Link>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -226,7 +253,11 @@ async function ShopDeskContent() {
                     </span>
                   </div>
                   <div className="mt-1 text-xs text-stone-500">
-                    Expected:{' '}
+                    Maker:{' '}
+                    <span className="font-medium text-stone-800">
+                      {order.maker ? order.maker.name : 'Unassigned'}
+                    </span>{' '}
+                    · Expected:{' '}
                     {formatDisplayDate(order.expected_delivery_date)}
                   </div>
                   {order.notes && (

@@ -3,8 +3,10 @@ import test from 'node:test';
 import {
   confirmQuoteSchema,
   constantsSchema,
+  createMakerSchema,
   createOrderSchema,
   createQuoteRequestSchema,
+  updateMakerSchema,
   updateOrderSchema,
 } from './validation';
 
@@ -133,4 +135,23 @@ test('updateOrderSchema prevents specifying advance_amount and add_payment toget
   assert.throws(() =>
     updateOrderSchema.parse({ advance_amount: 5000, add_payment: 1000 })
   );
+});
+
+test('createMakerSchema and updateMakerSchema validate minimal maker fields', () => {
+  const valid = createMakerSchema.parse({
+    name: 'Ramesh Sunar',
+    phone: '98410-00002',
+  });
+  assert.equal(valid.name, 'Ramesh Sunar');
+  assert.equal(valid.address, '');
+
+  assert.throws(() =>
+    createMakerSchema.parse({ name: '', phone: '9841000002' })
+  );
+  assert.throws(() =>
+    createMakerSchema.parse({ name: 'Ramesh', phone: '123' })
+  );
+
+  const updated = updateMakerSchema.parse({ address: 'New Road' });
+  assert.equal(updated.address, 'New Road');
 });

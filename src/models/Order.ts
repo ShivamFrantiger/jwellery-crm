@@ -5,6 +5,7 @@ export { ORDER_STATUSES, type OrderStatus };
 
 export interface IOrder extends Document {
   customer_id: Types.ObjectId;
+  maker_id: Types.ObjectId | null;
   order_date: Date;
   gold_rate_per_tola: number;
   total_gold_tola: number;
@@ -29,6 +30,11 @@ const OrderSchema = new Schema<IOrder>(
       type: Schema.Types.ObjectId,
       ref: 'Customer',
       required: true,
+    },
+    maker_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'Maker',
+      default: null,
     },
     order_date: {
       type: Date,
@@ -112,6 +118,7 @@ const OrderSchema = new Schema<IOrder>(
 OrderSchema.index({ customer_id: 1, order_date: -1 });
 OrderSchema.index({ order_date: -1 });
 OrderSchema.index({ status: 1, expected_delivery_date: 1 });
+OrderSchema.index({ maker_id: 1, status: 1 });
 
 export const Order: Model<IOrder> =
   mongoose.models.Order || mongoose.model<IOrder>('Order', OrderSchema);

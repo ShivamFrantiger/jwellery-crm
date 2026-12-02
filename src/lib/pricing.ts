@@ -146,6 +146,31 @@ export function calculateOrderTotals(input: OrderSummaryInput): OrderSummaryResu
   };
 }
 
+export const GST_RATE = 0.18;
+
+/**
+ * Computes GST-inclusive grand total and remaining balance due from an order's
+ * pre-tax subtotal and recorded payments.
+ */
+export function calculateOrderFinalAmounts(input: {
+  subtotal: number;
+  advance_amount: number;
+  total_old_gold_value: number;
+}): {
+  subtotal: number;
+  gst: number;
+  grand_total: number;
+  remaining_due: number;
+} {
+  const subtotal = roundCurrency(input.subtotal);
+  const gst = roundCurrency(subtotal * GST_RATE);
+  const grand_total = roundCurrency(subtotal + gst);
+  const remaining_due = roundCurrency(
+    Math.max(0, grand_total - input.advance_amount - input.total_old_gold_value)
+  );
+  return { subtotal, gst, grand_total, remaining_due };
+}
+
 export function formatCurrency(
   amount: number,
   symbol: string = SHOP_CONFIG.currencySymbol

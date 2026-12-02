@@ -1,5 +1,5 @@
 import type { Model } from 'mongoose';
-import { Constant, Customer, OldGold, Order, OrderItem } from '@/models';
+import { Constant, Customer, Maker, OldGold, Order, OrderItem } from '@/models';
 
 /**
  * Builds a presentation-friendly description of the MongoDB schema by
@@ -8,7 +8,13 @@ import { Constant, Customer, OldGold, Order, OrderItem } from '@/models';
  * descriptions and relationship wording below are hand-written.
  */
 
-export type CollectionKey = 'customers' | 'constants' | 'orders' | 'order_items' | 'old_gold';
+export type CollectionKey =
+  | 'customers'
+  | 'makers'
+  | 'constants'
+  | 'orders'
+  | 'order_items'
+  | 'old_gold';
 
 export interface SchemaField {
   name: string;
@@ -56,6 +62,11 @@ const COLLECTION_INFO: Record<
     label: 'Customers',
     description: 'Every customer of the shop, identified by their phone number.',
   },
+  makers: {
+    model: Maker as unknown as Model<never>,
+    label: 'Makers',
+    description: 'Artisans/karigars who craft custom jewelry orders.',
+  },
   constants: {
     model: Constant as unknown as Model<never>,
     label: 'Constants',
@@ -80,6 +91,7 @@ const COLLECTION_INFO: Record<
 
 export const COLLECTION_ORDER: CollectionKey[] = [
   'customers',
+  'makers',
   'constants',
   'orders',
   'order_items',
@@ -88,6 +100,7 @@ export const COLLECTION_ORDER: CollectionKey[] = [
 
 const MODEL_TO_COLLECTION: Record<string, CollectionKey> = {
   Customer: 'customers',
+  Maker: 'makers',
   Constant: 'constants',
   Order: 'orders',
   OrderItem: 'order_items',
@@ -105,6 +118,11 @@ const FIELD_DESCRIPTIONS: Record<CollectionKey, Record<string, string>> = {
     name: 'Customer’s full name.',
     phone: 'Mobile number — the customer’s unique login and lookup key (digits only).',
   },
+  makers: {
+    name: 'Maker’s full name.',
+    phone: 'Unique mobile number of the maker.',
+    address: 'Optional workshop or home address.',
+  },
   constants: {
     gold_rate_per_tola: 'Today’s gold rate per tola, set by the shop each morning.',
     making_charge_per_piece: 'Default making charge added for every piece.',
@@ -112,6 +130,7 @@ const FIELD_DESCRIPTIONS: Record<CollectionKey, Record<string, string>> = {
   },
   orders: {
     customer_id: 'The customer who placed this order (links to Customers).',
+    maker_id: 'The maker assigned to craft this order (links to Makers, optional).',
     order_date: 'Date the order was placed.',
     gold_rate_per_tola: 'Gold rate copied from Constants when the order was created — never changes afterwards.',
     total_gold_tola: 'Total gold weight of all items, in tola.',
@@ -241,6 +260,17 @@ export const RELATIONSHIPS: SchemaRelationship[] = [
     title: 'A customer places orders',
     description:
       'One customer can have many orders. Each order stores the customer’s ID in customer_id.',
+  },
+  {
+    from: 'makers',
+    fromField: '_id',
+    to: 'orders',
+    toField: 'maker_id',
+    kind: 'reference',
+    cardinality: '1 : 0..N',
+    title: 'A maker crafts assigned orders',
+    description:
+      'One maker can be assigned to many orders. Each assigned order stores the maker’s ID in maker_id.',
   },
   {
     from: 'orders',

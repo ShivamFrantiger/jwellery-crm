@@ -6,8 +6,9 @@ This document defines the MongoDB Atlas database design for the **Jewelry Shop A
 
 ## 1. Design Principles
 
-1. **Strictly 5 Collections**: The database maintains five normalized collections matching the core domain entities:
+1. **Strictly 6 Collections**: The database maintains six normalized collections matching the core domain entities:
    - `customers`
+   - `makers`
    - `constants`
    - `orders`
    - `order_items`
@@ -32,6 +33,7 @@ This document defines the MongoDB Atlas database design for the **Jewelry Shop A
 ```mermaid
 erDiagram
     CUSTOMERS ||--o{ ORDERS : "places (customer_id)"
+    MAKERS ||--o{ ORDERS : "crafts (maker_id)"
     ORDERS ||--|{ ORDER_ITEMS : "contains (order_id)"
     ORDERS ||--o{ OLD_GOLD : "trades in (order_id)"
     CONSTANTS ..o{ ORDERS : "snapshots rate at creation"
@@ -46,6 +48,13 @@ erDiagram
         Date updated_at
     }
 
+    MAKERS {
+        ObjectId _id PK
+        String name
+        String phone UK
+        String address
+    }
+
     CONSTANTS {
         ObjectId _id PK
         Number gold_rate_per_tola
@@ -57,6 +66,7 @@ erDiagram
     ORDERS {
         ObjectId _id PK
         ObjectId customer_id FK
+        ObjectId maker_id FK
         Date order_date
         Number gold_rate_per_tola
         Number total_gold_tola

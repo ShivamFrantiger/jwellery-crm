@@ -2,13 +2,13 @@ import { Suspense } from 'react';
 import { connection } from 'next/server';
 import { OrderBuilderForm } from '@/components/OrderBuilderForm';
 import { DatabaseBanner } from '@/components/StatusBadge';
-import { getActiveConstants } from '@/lib/queries';
+import { getActiveConstants, listMakers } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 
 async function NewOrderContent() {
   await connection();
   const res = await safeQuery(
-    () => getActiveConstants(),
+    () => Promise.all([getActiveConstants(), listMakers()]),
     'Unable to fetch daily rates from MongoDB Atlas.'
   );
 
@@ -16,12 +16,23 @@ async function NewOrderContent() {
     return (
       <div className="space-y-6">
         <DatabaseBanner error={res.error} />
-        <OrderBuilderForm activeConstant={null} dbConfigured={false} />
+        <OrderBuilderForm
+          activeConstant={null}
+          makers={[]}
+          dbConfigured={false}
+        />
       </div>
     );
   }
 
-  return <OrderBuilderForm activeConstant={res.data} dbConfigured={true} />;
+  const [activeConstant, makers] = res.data;
+  return (
+    <OrderBuilderForm
+      activeConstant={activeConstant}
+      makers={makers}
+      dbConfigured={true}
+    />
+  );
 }
 
 export default function NewOrderPage() {

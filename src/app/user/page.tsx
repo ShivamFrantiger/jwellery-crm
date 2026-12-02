@@ -4,7 +4,11 @@ import { connection } from 'next/server';
 import { PlusCircle } from 'lucide-react';
 import { StatusBadge, DatabaseBanner } from '@/components/StatusBadge';
 import { formatDisplayDate } from '@/lib/date';
-import { formatCurrency, formatTola } from '@/lib/pricing';
+import {
+  calculateOrderFinalAmounts,
+  formatCurrency,
+  formatTola,
+} from '@/lib/pricing';
 import { getOrdersForCustomer } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 import { getCustomerSession } from '@/lib/session';
@@ -38,6 +42,11 @@ async function PortalOrdersContent() {
     <div className="space-y-4">
       {orders.map((order) => {
         const isQuote = order.status === 'quote_requested';
+        const { remaining_due: remainingDue } = calculateOrderFinalAmounts({
+          subtotal: order.total_amount,
+          advance_amount: order.advance_amount,
+          total_old_gold_value: order.total_old_gold_value,
+        });
         return (
           <Link
             key={order.id}
@@ -56,7 +65,7 @@ async function PortalOrdersContent() {
               </div>
               {!isQuote && (
                 <span className="text-sm font-semibold tabular-nums text-stone-900">
-                  {formatCurrency(order.total_amount)}
+                  {formatCurrency(remainingDue)}
                 </span>
               )}
             </div>

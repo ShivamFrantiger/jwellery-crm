@@ -2,6 +2,31 @@ import { z } from 'zod';
 import { ORDER_STATUSES } from './order-status';
 import { normalizePhone } from './pricing';
 
+export const createMakerSchema = z.object({
+  name: z.string().trim().min(1, 'Maker name is required').max(120),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (val) => normalizePhone(val).replace(/^\+/, '').length >= 6,
+      'Enter a valid phone number (at least 6 digits)'
+    ),
+  address: z.string().trim().max(300).optional().default(''),
+});
+
+export const updateMakerSchema = z.object({
+  name: z.string().trim().min(1, 'Maker name is required').max(120).optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (val) => normalizePhone(val).replace(/^\+/, '').length >= 6,
+      'Enter a valid phone number (at least 6 digits)'
+    )
+    .optional(),
+  address: z.string().trim().max(300).optional(),
+});
+
 export const constantsSchema = z.object({
   gold_rate_per_tola: z.coerce
     .number()
@@ -86,6 +111,7 @@ export const createOrderSchema = z.object({
     .min(0, 'Advance amount cannot be negative')
     .default(0),
   expected_delivery_date: z.string().nullable().optional(),
+  maker_id: z.string().nullable().optional(),
   status: z.enum(ORDER_STATUSES).optional(),
   notes: z.string().trim().max(2000).default(''),
 });
@@ -161,11 +187,13 @@ export const confirmQuoteSchema = z.object({
     .min(0, 'Advance amount cannot be negative')
     .default(0),
   expected_delivery_date: z.string().nullable().optional(),
+  maker_id: z.string().nullable().optional(),
 });
 
 export const updateOrderSchema = z
   .object({
     status: z.enum(ORDER_STATUSES).optional(),
+    maker_id: z.string().nullable().optional(),
     expected_delivery_date: z.string().nullable().optional(),
     actual_delivery_date: z.string().nullable().optional(),
     advance_amount: z.coerce
@@ -211,6 +239,8 @@ export const updateOrderSchema = z
   );
 
 export type ConstantsInput = z.infer<typeof constantsSchema>;
+export type CreateMakerInput = z.infer<typeof createMakerSchema>;
+export type UpdateMakerInput = z.infer<typeof updateMakerSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;
 export type CreateQuoteRequestInput = z.infer<typeof createQuoteRequestSchema>;

@@ -36,6 +36,7 @@ export async function POST(request: Request) {
 
     revalidatePath('/shop');
     revalidatePath('/shop/orders');
+    revalidatePath('/shop/makers');
     revalidatePath('/shop/reports');
     revalidatePath('/shop/customers');
 

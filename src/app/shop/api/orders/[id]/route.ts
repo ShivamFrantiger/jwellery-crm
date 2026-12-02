@@ -43,6 +43,7 @@ export async function PATCH(
     revalidatePath('/shop');
     revalidatePath('/shop/orders');
     revalidatePath(`/shop/orders/${id}`);
+    revalidatePath('/shop/makers');
     revalidatePath('/shop/reports');
     revalidatePath('/shop/customers');
 

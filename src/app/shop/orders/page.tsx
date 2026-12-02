@@ -9,14 +9,23 @@ import {
   ORDER_STATUS_META,
   type OrderStatus,
 } from '@/lib/order-status';
-import { formatCurrency, formatTola } from '@/lib/pricing';
+import {
+  calculateOrderFinalAmounts,
+  formatCurrency,
+  formatTola,
+} from '@/lib/pricing';
 import { getTodayDateString, listOrders } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 
 async function OrdersListContent({
   searchParamsPromise,
 }: {
-  searchParamsPromise: Promise<{ status?: string; phone?: string; date?: string }>;
+  searchParamsPromise: Promise<{
+    status?: string;
+    phone?: string;
+    date?: string;
+    makerId?: string;
+  }>;
 }) {
   await connection();
   const params = await searchParamsPromise;
@@ -26,6 +35,7 @@ async function OrdersListContent({
       : undefined;
   const phone = params.phone?.trim() || undefined;
   const date = params.date?.trim() || undefined;
+  const makerId = params.makerId?.trim() || undefined;
   const today = getTodayDateString();
 
   const res = await safeQuery(
@@ -34,6 +44,7 @@ async function OrdersListContent({
         status: activeStatus,
         phone,
         date,
+        makerId,
         limit: 100,
       }),
     'Unable to load orders.'
@@ -129,6 +140,7 @@ async function OrdersListContent({
                   <th className="px-4 py-3 font-medium">New / Old Gold</th>
                   <th className="px-4 py-3 font-medium">Grand Total</th>
                   <th className="px-4 py-3 font-medium">Remaining</th>
+                  <th className="px-4 py-3 font-medium">Assigned Maker</th>
                   <th className="px-4 py-3 font-medium">Maker Expected</th>
                   <th className="px-4 py-3 font-medium">Status</th>
                   <th className="px-4 py-3 font-medium text-right">Action</th>
@@ -136,6 +148,14 @@ async function OrdersListContent({
               </thead>
               <tbody className="divide-y divide-stone-100">
                 {orders.map((order) => {
+                  const {
+                    grand_total: grandTotal,
+                    remaining_due: remainingDue,
+                  } = calculateOrderFinalAmounts({
+                    subtotal: order.total_amount,
+                    advance_amount: order.advance_amount,
+                    total_old_gold_value: order.total_old_gold_value,
+                  });
                   const isOverdue =
                     order.expected_delivery_date &&
                     (order.status === 'pending' ||
@@ -177,18 +197,35 @@ async function OrdersListContent({
                         )}
                       </td>
                       <td className="px-4 py-3 tabular-nums font-medium text-stone-900">
-                        {formatCurrency(order.total_amount)}
+                        {formatCurrency(grandTotal)}
                       </td>
                       <td className="px-4 py-3 tabular-nums">
                         <span
                           className={
-                            order.remaining_amount > 0
+                            remainingDue > 0
                               ? 'font-semibold text-amber-900'
                               : 'text-emerald-700'
                           }
                         >
-                          {formatCurrency(order.remaining_amount)}
+                          {formatCurrency(remainingDue)}
                         </span>
+                      </td>
+                      <td className="px-4 py-3 text-xs">
+                        {order.maker ? (
+                          <div>
+                            <Link
+                              href={`/shop/orders?makerId=${order.maker.id}`}
+                              className="font-medium text-amber-800 hover:underline"
+                            >
+                              {order.maker.name}
+                            </Link>
+                            <div className="font-mono text-[11px] text-stone-500">
+                              {order.maker.phone}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-stone-400">Unassigned</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-xs">
                         <span

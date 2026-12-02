@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import {
   BarChart3,
   ClipboardList,
+  Hammer,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -17,7 +18,8 @@ import {
 export const NAV_ITEMS = [
   { href: '/shop', label: 'Shop Desk', icon: LayoutDashboard },
   { href: '/shop/orders/new', label: 'New Order', icon: PlusCircle },
-  { href: '/shop/orders', label: 'Orders & Makers', icon: ClipboardList },
+  { href: '/shop/orders', label: 'Orders', icon: ClipboardList },
+  { href: '/shop/makers', label: 'Makers', icon: Hammer },
   { href: '/shop/reports', label: 'Reports', icon: BarChart3 },
   { href: '/shop/customers', label: 'Customers CRM', icon: Users },
 ] as const;

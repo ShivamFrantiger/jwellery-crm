@@ -19,7 +19,7 @@ import {
   formatTola,
   roundCurrency,
 } from '@/lib/pricing';
-import { getActiveConstants, getOrderDetail } from '@/lib/queries';
+import { getActiveConstants, getOrderDetail, listMakers } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 
 async function OrderDetailContent({
@@ -31,14 +31,14 @@ async function OrderDetailContent({
   const { id } = await paramsPromise;
 
   const res = await safeQuery(
-    () => Promise.all([getOrderDetail(id), getActiveConstants()]),
+    () => Promise.all([getOrderDetail(id), getActiveConstants(), listMakers()]),
     'Unable to fetch order.'
   );
   if (!res.ok) {
     return <DatabaseBanner error={res.error} />;
   }
 
-  const [order, activeConstant] = res.data;
+  const [order, activeConstant, makers] = res.data;
   if (!order) {
     notFound();
   }
@@ -129,9 +129,13 @@ async function OrderDetailContent({
       </div>
 
       {order.status === 'quote_requested' ? (
-        <QuoteConfirmPanel order={order} activeConstant={activeConstant} />
+        <QuoteConfirmPanel
+          order={order}
+          activeConstant={activeConstant}
+          makers={makers}
+        />
       ) : (
-        <OrderManagementPanel order={order} />
+        <OrderManagementPanel order={order} makers={makers} />
       )}
 
       {/* Printable Bill / Invoice */}
@@ -193,6 +197,19 @@ async function OrderDetailContent({
                 Delivered: {formatDisplayDate(order.actual_delivery_date)}
               </div>
             )}
+            <div className="mt-1 text-xs text-stone-600 print:hidden">
+              Maker:{' '}
+              {order.maker ? (
+                <Link
+                  href={`/shop/orders?makerId=${order.maker.id}`}
+                  className="font-medium text-amber-800 hover:underline"
+                >
+                  {order.maker.name} ({order.maker.phone})
+                </Link>
+              ) : (
+                <span className="text-stone-400">Unassigned</span>
+              )}
+            </div>
           </div>
         </section>
 

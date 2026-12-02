@@ -8,6 +8,7 @@ import type {
 
 export const COLLECTION_COLORS: Record<CollectionKey, { solid: string; tint: string; border: string }> = {
   customers: { solid: '#0369a1', tint: '#f0f9ff', border: '#bae6fd' },
+  makers: { solid: '#0f766e', tint: '#f0fdfa', border: '#99f6e4' },
   constants: { solid: '#b45309', tint: '#fffbeb', border: '#fde68a' },
   orders: { solid: '#047857', tint: '#ecfdf5', border: '#a7f3d0' },
   order_items: { solid: '#6d28d9', tint: '#f5f3ff', border: '#ddd6fe' },
@@ -36,11 +37,12 @@ function computeLayout(collections: SchemaCollection[]) {
 
   const boxes: Record<CollectionKey, Box> = {
     customers: { x: COL_X[0], y: 0, h: h('customers') },
+    makers: { x: COL_X[0], y: h('customers') + V_GAP, h: h('makers') },
     orders: { x: COL_X[1], y: 0, h: h('orders') },
     order_items: { x: COL_X[2], y: 0, h: h('order_items') },
     constants: {
       x: COL_X[0],
-      y: Math.max(h('orders') - h('constants'), h('customers') + V_GAP),
+      y: Math.max(h('orders') - h('constants'), h('customers') + h('makers') + V_GAP * 2),
       h: h('constants'),
     },
     old_gold: { x: COL_X[2], y: h('order_items') + V_GAP, h: h('old_gold') },
@@ -199,6 +201,10 @@ export function SchemaDiagram({ collections }: { collections: SchemaCollection[]
   const c1 = { x1: right('customers'), y1: rowY('customers', '_id'), x2: left('orders'), y2: rowY('orders', 'customer_id') };
   const custElbow = c1.x1 + 40;
 
+  // Makers._id → Orders.maker_id
+  const m1 = { x1: right('makers'), y1: rowY('makers', '_id'), x2: left('orders'), y2: rowY('orders', 'maker_id') };
+  const makerElbow = m1.x1 + 25;
+
   // Orders._id → OrderItems.order_id / OldGold.order_id
   const oY = rowY('orders', '_id');
   const oX = right('orders');
@@ -218,6 +224,7 @@ export function SchemaDiagram({ collections }: { collections: SchemaCollection[]
   const totalH = Math.max(height, routeY + 20);
 
   const custColor = COLLECTION_COLORS.customers.solid;
+  const makerColor = COLLECTION_COLORS.makers.solid;
   const orderColor = COLLECTION_COLORS.orders.solid;
   const constColor = COLLECTION_COLORS.constants.solid;
 
@@ -263,6 +270,18 @@ export function SchemaDiagram({ collections }: { collections: SchemaCollection[]
         <ManyEnd x={c1.x2} y={c1.y2} color={custColor} />
         <Label x={c1.x1 + 26} y={c1.y1 - 10} text="1" color={custColor} />
         <Label x={c1.x2 - 26} y={c1.y2 - 10} text="N" color={custColor} />
+
+        {/* Makers 1 ── 0..N Orders */}
+        <path
+          d={`M ${m1.x1} ${m1.y1} H ${makerElbow} V ${m1.y2} H ${m1.x2}`}
+          stroke={makerColor}
+          strokeWidth={2}
+          fill="none"
+        />
+        <OneEnd x={m1.x1} y={m1.y1} color={makerColor} />
+        <ManyEnd x={m1.x2} y={m1.y2} color={makerColor} optional />
+        <Label x={m1.x1 + 22} y={m1.y1 - 10} text="1" color={makerColor} />
+        <Label x={m1.x2 - 52} y={m1.y2 - 10} text="0..N" color={makerColor} />
 
         {/* Orders 1 ── N Order Items, 1 ── 0..N Old Gold */}
         <path

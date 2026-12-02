@@ -10,16 +10,18 @@ import {
   formatCurrency,
   formatTola,
 } from '@/lib/pricing';
-import type { ConstantDTO, OrderDetailDTO } from '@/lib/types';
+import type { ConstantDTO, MakerDTO, OrderDetailDTO } from '@/lib/types';
 
 interface QuoteConfirmPanelProps {
   order: OrderDetailDTO;
   activeConstant: ConstantDTO | null;
+  makers: MakerDTO[];
 }
 
 export function QuoteConfirmPanel({
   order,
   activeConstant,
+  makers,
 }: QuoteConfirmPanelProps) {
   const router = useRouter();
 
@@ -44,6 +46,7 @@ export function QuoteConfirmPanel({
     Object.fromEntries(order.old_gold_entries.map((og) => [og.id, '20']))
   );
   const [advanceAmount, setAdvanceAmount] = useState('0');
+  const [makerId, setMakerId] = useState('');
   const [expectedDate, setExpectedDate] = useState(
     toDateInputValue(order.expected_delivery_date)
   );
@@ -108,6 +111,7 @@ export function QuoteConfirmPanel({
           depreciation_percentage: Number(oldGoldDepreciation[og.id] ?? 0),
         })),
         advance_amount: Number(advanceAmount) || 0,
+        maker_id: makerId || null,
         expected_delivery_date: expectedDate || null,
       };
 
@@ -254,7 +258,7 @@ export function QuoteConfirmPanel({
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <label className="block">
             <span className="text-xs font-medium text-stone-700">
               Advance Received
@@ -267,6 +271,23 @@ export function QuoteConfirmPanel({
               onChange={(e) => setAdvanceAmount(e.target.value)}
               className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm tabular-nums focus:border-amber-600 focus:outline-none"
             />
+          </label>
+          <label className="block">
+            <span className="text-xs font-medium text-stone-700">
+              Assign Maker (Optional)
+            </span>
+            <select
+              value={makerId}
+              onChange={(e) => setMakerId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-amber-600 focus:outline-none"
+            >
+              <option value="">Assign later</option>
+              {makers.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {m.name} ({m.phone})
+                </option>
+              ))}
+            </select>
           </label>
           <label className="block">
             <span className="text-xs font-medium text-stone-700">

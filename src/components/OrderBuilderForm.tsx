@@ -15,7 +15,7 @@ import {
   gramsToTola,
   normalizePhone,
 } from '@/lib/pricing';
-import type { ConstantDTO } from '@/lib/types';
+import type { ConstantDTO, MakerDTO } from '@/lib/types';
 
 interface ItemDraft {
   key: string;
@@ -37,6 +37,7 @@ interface OldGoldDraft {
 
 interface OrderBuilderFormProps {
   activeConstant: ConstantDTO | null;
+  makers: MakerDTO[];
   dbConfigured: boolean;
 }
 
@@ -46,6 +47,7 @@ function makeKey(prefix: string): string {
 
 export function OrderBuilderForm({
   activeConstant,
+  makers,
   dbConfigured,
 }: OrderBuilderFormProps) {
   const router = useRouter();
@@ -83,6 +85,7 @@ export function OrderBuilderForm({
 
   const [oldGoldEntries, setOldGoldEntries] = useState<OldGoldDraft[]>([]);
   const [advanceAmount, setAdvanceAmount] = useState('0');
+  const [makerId, setMakerId] = useState('');
   const [expectedDate, setExpectedDate] = useState('');
   const [notes, setNotes] = useState('');
 
@@ -266,6 +269,7 @@ export function OrderBuilderForm({
           depreciation_percentage: Number(og.depreciation_percentage),
         })),
         advance_amount: Number(advanceAmount) || 0,
+        maker_id: makerId || null,
         expected_delivery_date: expectedDate ? expectedDate : null,
         notes: notes.trim(),
       };
@@ -767,7 +771,7 @@ export function OrderBuilderForm({
           <h2 className="text-base font-semibold text-stone-900">
             5. Advance Payment &amp; Maker Processing Time
           </h2>
-          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <label className="block">
               <span className="text-xs font-medium text-stone-700">
                 Cash / Digital Advance Received
@@ -780,6 +784,24 @@ export function OrderBuilderForm({
                 onChange={(e) => setAdvanceAmount(e.target.value)}
                 className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm tabular-nums focus:border-amber-600 focus:outline-none"
               />
+            </label>
+
+            <label className="block">
+              <span className="text-xs font-medium text-stone-700">
+                Assign Maker (Optional)
+              </span>
+              <select
+                value={makerId}
+                onChange={(e) => setMakerId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-amber-600 focus:outline-none"
+              >
+                <option value="">Assign later</option>
+                {makers.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name} ({m.phone})
+                  </option>
+                ))}
+              </select>
             </label>
 
             <div>

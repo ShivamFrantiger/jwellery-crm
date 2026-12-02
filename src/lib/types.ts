@@ -15,6 +15,13 @@ export interface CustomerDTO {
   created_at: string;
 }
 
+export interface MakerDTO {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+}
+
 export interface OrderItemDTO {
   id: string;
   order_id: string;
@@ -45,6 +52,8 @@ export interface OrderDTO {
   id: string;
   customer_id: string;
   customer: CustomerDTO | null;
+  maker_id: string | null;
+  maker: MakerDTO | null;
   order_date: string;
   gold_rate_per_tola: number;
   total_gold_tola: number;
@@ -129,12 +138,40 @@ export interface ShopReportSummaryDTO extends CumulativeSummaryDTO {
   cancelled_orders_count: number;
 }
 
+export interface MakerOrderAssignmentDTO {
+  id: string;
+  order_date: string;
+  expected_delivery_date: string | null;
+  status: OrderStatus;
+  total_gold_tola: number;
+  total_pieces: number;
+  customer_name: string;
+  customer_phone: string;
+  items: Array<{
+    id: string;
+    item_name: string;
+    quantity: number;
+    gold_tola: number;
+    purity: number;
+  }>;
+}
+
+export interface MakerWorkloadDTO extends MakerDTO {
+  active_orders_count: number;
+  completed_orders_count: number;
+  active_gold_tola: number;
+  active_pieces: number;
+  active_orders: MakerOrderAssignmentDTO[];
+  completed_orders: MakerOrderAssignmentDTO[];
+}
+
 export interface ReportOrderRowDTO {
   id: string;
   order_date: string;
   local_date: string;
   customer_name: string;
   customer_phone: string;
+  maker_name: string | null;
   items_summary: string;
   purities_summary: string;
   total_pieces: number;

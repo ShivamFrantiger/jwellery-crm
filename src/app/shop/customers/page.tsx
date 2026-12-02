@@ -5,7 +5,12 @@ import { ArrowLeft, Receipt } from 'lucide-react';
 import { CustomersDirectory } from '@/components/CustomersDirectory';
 import { DatabaseBanner, StatusBadge } from '@/components/StatusBadge';
 import { formatDisplayDate } from '@/lib/date';
-import { formatCurrency, formatPurity, formatTola } from '@/lib/pricing';
+import {
+  calculateOrderFinalAmounts,
+  formatCurrency,
+  formatPurity,
+  formatTola,
+} from '@/lib/pricing';
 import { listCustomersWithStats, lookupCustomerByPhone } from '@/lib/queries';
 import { safeQuery } from '@/lib/safe-query';
 
@@ -172,7 +177,14 @@ async function CustomerTransactionsView({
           Transaction History ({orders.length})
         </h3>
 
-        {orders.map((order) => (
+        {orders.map((order) => {
+          const { grand_total: grandTotal, remaining_due: remainingDue } =
+            calculateOrderFinalAmounts({
+              subtotal: order.total_amount,
+              advance_amount: order.advance_amount,
+              total_old_gold_value: order.total_old_gold_value,
+            });
+          return (
           <article
             key={order.id}
             className="rounded-2xl border border-stone-200 bg-white p-5 shadow-xs"
@@ -253,7 +265,7 @@ async function CustomerTransactionsView({
                 <div className="flex justify-between">
                   <dt className="text-stone-500">Grand Total</dt>
                   <dd className="font-semibold tabular-nums text-stone-900">
-                    {formatCurrency(order.total_amount)}
+                    {formatCurrency(grandTotal)}
                   </dd>
                 </div>
                 <div className="flex justify-between">
@@ -271,17 +283,24 @@ async function CustomerTransactionsView({
                 <div className="flex justify-between border-t border-stone-200 pt-1.5 font-semibold">
                   <dt className="text-amber-900">Remaining</dt>
                   <dd className="tabular-nums text-amber-900">
-                    {formatCurrency(order.remaining_amount)}
+                    {formatCurrency(remainingDue)}
                   </dd>
                 </div>
                 <div className="pt-1 text-stone-500">
+                  Maker:{' '}
+                  <span className="font-medium text-stone-800">
+                    {order.maker ? order.maker.name : 'Unassigned'}
+                  </span>
+                </div>
+                <div className="text-stone-500">
                   Expected Delivery:{' '}
                   {formatDisplayDate(order.expected_delivery_date)}
                 </div>
               </dl>
             </div>
           </article>
-        ))}
+          );
+        })}
       </section>
     </div>
   );

@@ -227,6 +227,11 @@ export function TotalReportView({ data }: { data: FullShopReportResponse }) {
                     </td>
                     <td className="px-4 py-3">
                       <StatusBadge status={o.status} />
+                      {o.maker_name && (
+                        <div className="mt-1 text-[11px] text-stone-500">
+                          Maker: {o.maker_name}
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))}
