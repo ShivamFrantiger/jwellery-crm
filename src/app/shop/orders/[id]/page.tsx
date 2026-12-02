@@ -202,7 +202,7 @@ async function OrderDetailContent({
             Ordered Jewelry Items
           </h2>
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[540px] text-left text-sm">
               <thead className="border-b border-stone-200 text-xs text-stone-500">
                 <tr>
                   <th className="py-2 pr-3 font-medium">Item</th>

@@ -134,7 +134,7 @@ async function ShopDeskContent() {
             </p>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full min-w-[600px] text-left text-sm">
                 <thead>
                   <tr className="border-b border-stone-200 text-xs text-stone-500">
                     <th className="pb-2 font-medium">Customer</th>

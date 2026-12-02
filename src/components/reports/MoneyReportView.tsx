@@ -164,7 +164,7 @@ export function MoneyReportView({ data }: { data: FullShopReportResponse }) {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[600px] text-left text-sm">
               <thead className="border-b border-stone-200 bg-stone-50/80 text-xs text-stone-600">
                 <tr>
                   <th className="px-4 py-3 font-medium">Customer</th>

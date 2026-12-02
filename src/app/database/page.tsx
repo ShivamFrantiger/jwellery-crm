@@ -32,7 +32,7 @@ export default function DatabasePage() {
   return (
     <div className="min-h-screen bg-[#faf8f4] text-stone-900">
       <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <Link href="/" className="flex items-center gap-3">
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-700 text-amber-50">
               <Gem className="h-5 w-5" />

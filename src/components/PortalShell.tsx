@@ -27,15 +27,15 @@ function PortalHeaderActions({ identitySlot }: { identitySlot: React.ReactNode }
   }
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
       {identitySlot}
       <button
         type="button"
         onClick={handleLogout}
-        className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900"
+        className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium text-stone-600 hover:bg-stone-100 hover:text-stone-900 sm:px-3"
       >
         <LogOut className="h-4 w-4" />
-        Logout
+        <span className="hidden sm:inline">Logout</span>
       </button>
     </div>
   );

@@ -121,7 +121,7 @@ async function OrdersListContent({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+            <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-stone-200 bg-stone-50/80 text-xs text-stone-600">
                 <tr>
                   <th className="px-4 py-3 font-medium">Order / Date</th>
