@@ -9,6 +9,7 @@ import type {
 export const COLLECTION_COLORS: Record<CollectionKey, { solid: string; tint: string; border: string }> = {
   customers: { solid: '#0369a1', tint: '#f0f9ff', border: '#bae6fd' },
   makers: { solid: '#0f766e', tint: '#f0fdfa', border: '#99f6e4' },
+  catalog_items: { solid: '#a16207', tint: '#fefce8', border: '#fef08a' },
   constants: { solid: '#b45309', tint: '#fffbeb', border: '#fde68a' },
   orders: { solid: '#047857', tint: '#ecfdf5', border: '#a7f3d0' },
   order_items: { solid: '#6d28d9', tint: '#f5f3ff', border: '#ddd6fe' },
@@ -46,6 +47,11 @@ function computeLayout(collections: SchemaCollection[]) {
       h: h('constants'),
     },
     old_gold: { x: COL_X[2], y: h('order_items') + V_GAP, h: h('old_gold') },
+    catalog_items: {
+      x: COL_X[2],
+      y: h('order_items') + h('old_gold') + V_GAP * 2,
+      h: h('catalog_items'),
+    },
   };
 
   const rowY = (key: CollectionKey, field: string) => {

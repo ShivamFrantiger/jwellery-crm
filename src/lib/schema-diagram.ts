@@ -1,5 +1,13 @@
 import type { Model } from 'mongoose';
-import { Constant, Customer, Maker, OldGold, Order, OrderItem } from '@/models';
+import {
+  CatalogItem,
+  Constant,
+  Customer,
+  Maker,
+  OldGold,
+  Order,
+  OrderItem,
+} from '@/models';
 
 /**
  * Builds a presentation-friendly description of the MongoDB schema by
@@ -11,6 +19,7 @@ import { Constant, Customer, Maker, OldGold, Order, OrderItem } from '@/models';
 export type CollectionKey =
   | 'customers'
   | 'makers'
+  | 'catalog_items'
   | 'constants'
   | 'orders'
   | 'order_items'
@@ -67,6 +76,11 @@ const COLLECTION_INFO: Record<
     label: 'Makers',
     description: 'Artisans/karigars who craft custom jewelry orders.',
   },
+  catalog_items: {
+    model: CatalogItem as unknown as Model<never>,
+    label: 'Catalogue Items',
+    description: 'Pre-built jewelry items created by the shop that customers can order directly.',
+  },
   constants: {
     model: Constant as unknown as Model<never>,
     label: 'Constants',
@@ -92,6 +106,7 @@ const COLLECTION_INFO: Record<
 export const COLLECTION_ORDER: CollectionKey[] = [
   'customers',
   'makers',
+  'catalog_items',
   'constants',
   'orders',
   'order_items',
@@ -122,6 +137,14 @@ const FIELD_DESCRIPTIONS: Record<CollectionKey, Record<string, string>> = {
     name: 'Maker’s full name.',
     phone: 'Unique mobile number of the maker.',
     address: 'Optional workshop or home address.',
+  },
+  catalog_items: {
+    name: 'Display name of the pre-built jewelry item.',
+    type: 'Category/type (e.g. Ring, Necklace, Bangle).',
+    purity: 'Carat / purity (e.g. 22 for 22K).',
+    gold_tola: 'Standard gold weight in tola.',
+    making_charge_per_piece: 'Optional per-piece making charge.',
+    making_charge_per_tola: 'Optional per-tola making charge.',
   },
   constants: {
     gold_rate_per_tola: 'Today’s gold rate per tola, set by the shop each morning.',

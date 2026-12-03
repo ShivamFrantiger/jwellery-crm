@@ -3,8 +3,9 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Gem, LogOut } from 'lucide-react';
+import { BookOpen, ClipboardList, Gem, LogOut, PlusCircle } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
+import { UserInquiryWidget } from './UserInquiryWidget';
 
 interface PortalShellProps {
   identitySlot: React.ReactNode;
@@ -28,6 +29,41 @@ function PortalHeaderActions({ identitySlot }: { identitySlot: React.ReactNode }
 
   return (
     <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+      <nav className="flex items-center gap-1">
+        <Link
+          href="/user"
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors ${
+            pathname === '/user' || (pathname.startsWith('/user/orders') && pathname !== '/user/orders/new')
+              ? 'bg-amber-700 text-white shadow-xs'
+              : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+          }`}
+        >
+          <ClipboardList className="h-4 w-4" />
+          <span className="hidden sm:inline">My Orders</span>
+        </Link>
+        <Link
+          href="/user/catalogue"
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors ${
+            pathname.startsWith('/user/catalogue')
+              ? 'bg-amber-700 text-white shadow-xs'
+              : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+          }`}
+        >
+          <BookOpen className="h-4 w-4" />
+          <span>Catalogue</span>
+        </Link>
+        <Link
+          href="/user/orders/new"
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm font-medium transition-colors ${
+            pathname === '/user/orders/new'
+              ? 'bg-amber-700 text-white shadow-xs'
+              : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+          }`}
+        >
+          <PlusCircle className="h-4 w-4" />
+          <span className="hidden sm:inline">Custom Order</span>
+        </Link>
+      </nav>
       {identitySlot}
       <button
         type="button"
@@ -67,6 +103,16 @@ export function PortalShell({ identitySlot, children }: PortalShellProps) {
       <main className="mx-auto w-full max-w-4xl px-4 py-6 sm:px-6">
         {children}
       </main>
+
+      <Suspense fallback={null}>
+        <PortalWidgetSlot />
+      </Suspense>
     </div>
   );
+}
+
+function PortalWidgetSlot() {
+  const pathname = usePathname();
+  if (pathname === '/user/login') return null;
+  return <UserInquiryWidget shopName={SHOP_CONFIG.shopName} />;
 }

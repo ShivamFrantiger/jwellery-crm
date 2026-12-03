@@ -1,5 +1,13 @@
 import mongoose, { Types } from 'mongoose';
-import { Constant, Customer, Maker, OldGold, Order, OrderItem } from '@/models';
+import {
+  CatalogItem,
+  Constant,
+  Customer,
+  Maker,
+  OldGold,
+  Order,
+  OrderItem,
+} from '@/models';
 import { AppError } from './api-response';
 import { SHOP_CONFIG } from './config';
 import { connectDB } from './db';
@@ -15,6 +23,7 @@ import {
   roundTola,
 } from './pricing';
 import type {
+  CatalogItemDTO,
   ConstantDTO,
   CumulativeSummaryDTO,
   CustomerDTO,
@@ -38,9 +47,12 @@ import type {
 import type {
   ConfirmQuoteInput,
   ConstantsInput,
+  CreateCatalogItemInput,
+  CreateCatalogueOrderInput,
   CreateMakerInput,
   CreateOrderInput,
   CreateQuoteRequestInput,
+  UpdateCatalogItemInput,
   UpdateMakerInput,
   UpdateOrderInput,
 } from './validation';
@@ -89,11 +101,27 @@ function mapMaker(doc: RawDoc): MakerDTO {
   };
 }
 
+function mapCatalogItem(doc: RawDoc): CatalogItemDTO {
+  return {
+    id: idStr(doc._id),
+    name: String(doc.name),
+    type: String(doc.type),
+    purity: Number(doc.purity),
+    gold_tola: Number(doc.gold_tola),
+    making_charge_per_piece: Number(doc.making_charge_per_piece ?? 0),
+    making_charge_per_tola: Number(doc.making_charge_per_tola ?? 0),
+    created_at: isoStr(doc.created_at),
+    updated_at: isoStr(doc.updated_at),
+  };
+}
+
 function mapOrderItem(doc: RawDoc): OrderItemDTO {
   return {
     id: idStr(doc._id),
     order_id: idStr(doc.order_id),
+    catalog_item_id: doc.catalog_item_id ? idStr(doc.catalog_item_id) : null,
     item_name: String(doc.item_name),
+    item_type: doc.item_type ? String(doc.item_type) : '',
     quantity: Number(doc.quantity),
     gold_tola: Number(doc.gold_tola),
     purity: Number(doc.purity),
@@ -1071,7 +1099,8 @@ export async function listCustomersWithStats(
     let totalRemainingBalance = 0;
     for (const o of activeOrders) {
       const { grand_total, remaining_due } = calculateOrderFinalAmounts({
-        subtotal: Number(o.total_amount ?? 0),
+        gold_price: Number(o.total_gold_price ?? 0),
+        making_charge: Number(o.total_making_charge ?? 0),
         advance_amount: Number(o.advance_amount ?? 0),
         total_old_gold_value: Number(o.total_old_gold_value ?? 0),
       });
@@ -1164,6 +1193,7 @@ export async function getDailyGoldDemandReport(params?: {
         requested_gold_tola: { $sum: '$total_gold_tola' },
         old_gold_received_tola: { $sum: '$order_old_gold_tola' },
         total_order_value: { $sum: '$total_amount' },
+        total_gold_price: { $sum: '$total_gold_price' },
         total_making_charge: { $sum: '$total_making_charge' },
         total_advance_paid: { $sum: '$advance_amount' },
         total_old_gold_credit: { $sum: '$total_old_gold_value' },
@@ -1220,6 +1250,7 @@ export async function getDailyGoldDemandReport(params?: {
         total_gold_ordered_tola: { $sum: '$total_gold_tola' },
         total_old_gold_given_tola: { $sum: '$order_old_gold_tola' },
         total_order_value: { $sum: '$total_amount' },
+        total_gold_price: { $sum: '$total_gold_price' },
         total_making_charge: { $sum: '$total_making_charge' },
         total_advance_paid: { $sum: '$advance_amount' },
         total_old_gold_credit: { $sum: '$total_old_gold_value' },
@@ -1236,7 +1267,8 @@ export async function getDailyGoldDemandReport(params?: {
   );
   const { grand_total: shopGrandTotal, remaining_due: shopRemainingDue } =
     calculateOrderFinalAmounts({
-      subtotal: Number(shopAgg?.total_order_value ?? 0),
+      gold_price: Number(shopAgg?.total_gold_price ?? 0),
+      making_charge: Number(shopAgg?.total_making_charge ?? 0),
       advance_amount: shopAdvancePaid,
       total_old_gold_value: shopOldGoldCredit,
     });
@@ -1460,7 +1492,8 @@ export async function getShopReportsData(params?: {
     const orderSettled = roundCurrency(orderAdvance + orderOldGoldValue);
     const { grand_total: orderTotal, remaining_due: orderRemaining } =
       calculateOrderFinalAmounts({
-        subtotal: Number(row.total_amount ?? 0),
+        gold_price: orderGoldPrice,
+        making_charge: orderMaking,
         advance_amount: orderAdvance,
         total_old_gold_value: orderOldGoldValue,
       });
@@ -1781,3 +1814,230 @@ export async function listMakersWithWorkload(): Promise<MakerWorkloadDTO[]> {
     };
   });
 }
+
+export async function listCatalogItems(filters?: {
+  type?: string;
+  search?: string;
+}): Promise<CatalogItemDTO[]> {
+  await connectDB();
+
+  const query: Record<string, unknown> = {};
+  if (filters?.type && filters.type.trim() !== '' && filters.type !== 'all') {
+    query.type = filters.type.trim();
+  }
+  if (filters?.search && filters.search.trim() !== '') {
+    const escaped = filters.search.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    query.$or = [
+      { name: { $regex: escaped, $options: 'i' } },
+      { type: { $regex: escaped, $options: 'i' } },
+    ];
+  }
+
+  const docs = await CatalogItem.find(query)
+    .sort({ created_at: -1, name: 1 })
+    .lean();
+
+  return docs.map((doc) => mapCatalogItem(doc as unknown as RawDoc));
+}
+
+export async function getCatalogItemById(
+  id: string
+): Promise<CatalogItemDTO | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+  const doc = await CatalogItem.findById(id).lean();
+  return doc ? mapCatalogItem(doc as unknown as RawDoc) : null;
+}
+
+export async function createCatalogItem(
+  input: CreateCatalogItemInput
+): Promise<CatalogItemDTO> {
+  await connectDB();
+  const doc = await CatalogItem.create({
+    name: input.name.trim(),
+    type: input.type.trim(),
+    purity: input.purity,
+    gold_tola: roundTola(input.gold_tola),
+    making_charge_per_piece: roundCurrency(input.making_charge_per_piece),
+    making_charge_per_tola: roundCurrency(input.making_charge_per_tola),
+  });
+  return mapCatalogItem(doc.toObject() as unknown as RawDoc);
+}
+
+export async function updateCatalogItem(
+  id: string,
+  input: UpdateCatalogItemInput
+): Promise<CatalogItemDTO | null> {
+  if (!Types.ObjectId.isValid(id)) return null;
+  await connectDB();
+
+  const updates: Record<string, unknown> = {};
+  if (input.name !== undefined) updates.name = input.name.trim();
+  if (input.type !== undefined) updates.type = input.type.trim();
+  if (input.purity !== undefined) updates.purity = input.purity;
+  if (input.gold_tola !== undefined) updates.gold_tola = roundTola(input.gold_tola);
+  if (input.making_charge_per_piece !== undefined) {
+    updates.making_charge_per_piece = roundCurrency(input.making_charge_per_piece);
+  }
+  if (input.making_charge_per_tola !== undefined) {
+    updates.making_charge_per_tola = roundCurrency(input.making_charge_per_tola);
+  }
+
+  const doc = await CatalogItem.findByIdAndUpdate(
+    id,
+    { $set: updates },
+    { new: true }
+  ).lean();
+
+  return doc ? mapCatalogItem(doc as unknown as RawDoc) : null;
+}
+
+export async function deleteCatalogItem(id: string): Promise<boolean> {
+  if (!Types.ObjectId.isValid(id)) return false;
+  await connectDB();
+  const res = await CatalogItem.findByIdAndDelete(id).lean();
+  return Boolean(res);
+}
+
+export async function createCatalogueOrder(
+  customerId: string,
+  input: CreateCatalogueOrderInput
+): Promise<OrderDetailDTO> {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new AppError('Invalid customer', 400, 'INVALID_CUSTOMER');
+  }
+  await connectDB();
+
+  const customer = await Customer.findById(customerId);
+  if (!customer) {
+    throw new AppError('Customer not found', 404, 'NOT_FOUND');
+  }
+
+  const itemIds = input.items.map((i) => i.catalog_item_id);
+  for (const id of itemIds) {
+    if (!Types.ObjectId.isValid(id)) {
+      throw new AppError('Invalid catalogue item ID', 400, 'INVALID_CATALOG_ITEM');
+    }
+  }
+
+  const catalogDocs = await CatalogItem.find({ _id: { $in: itemIds } }).lean();
+  const catalogById = new Map(
+    catalogDocs.map((doc) => [String(doc._id), doc])
+  );
+
+  for (const id of itemIds) {
+    if (!catalogById.has(id)) {
+      throw new AppError(
+        'One or more selected catalogue items were not found',
+        404,
+        'CATALOG_ITEM_NOT_FOUND'
+      );
+    }
+  }
+
+  const activeConstant = await Constant.findOne()
+    .sort({ updated_at: -1 })
+    .lean();
+  const orderGoldRate =
+    activeConstant && Number(activeConstant.gold_rate_per_tola) > 0
+      ? roundCurrency(Number(activeConstant.gold_rate_per_tola))
+      : 0;
+  const hasLiveRate = orderGoldRate > 0;
+
+  const computedItems = input.items.map((reqItem) => {
+    const cat = catalogById.get(reqItem.catalog_item_id)!;
+    const goldTola = roundTola(Number(cat.gold_tola) * reqItem.quantity);
+    const perPiece = roundCurrency(Number(cat.making_charge_per_piece ?? 0));
+    const perTola = roundCurrency(Number(cat.making_charge_per_tola ?? 0));
+
+    const pricing = hasLiveRate
+      ? calculateOrderItemPricing({
+          quantity: reqItem.quantity,
+          gold_tola: goldTola,
+          gold_rate_per_tola: orderGoldRate,
+          making_charge_per_piece: perPiece,
+          making_charge_per_tola: perTola,
+        })
+      : { gold_amount: 0, total_making_charge: 0, total_amount: 0 };
+
+    return {
+      catalog_item_id: cat._id,
+      item_name: String(cat.name),
+      item_type: String(cat.type),
+      quantity: reqItem.quantity,
+      gold_tola: goldTola,
+      purity: Number(cat.purity),
+      gold_rate_per_tola: orderGoldRate,
+      making_charge_per_piece: hasLiveRate ? perPiece : 0,
+      making_charge_per_tola: hasLiveRate ? perTola : 0,
+      ...pricing,
+    };
+  });
+
+  const totals = calculateOrderTotals({
+    items: computedItems,
+    oldGoldEntries: [],
+    advance_amount: 0,
+  });
+
+  const session = await mongoose.startSession();
+  let createdOrderId = '';
+
+  try {
+    await session.withTransaction(async () => {
+      const [orderDoc] = await Order.create(
+        [
+          {
+            customer_id: customer._id,
+            order_date: new Date(),
+            gold_rate_per_tola: orderGoldRate,
+            total_gold_tola: totals.total_gold_tola,
+            total_pieces: totals.total_pieces,
+            total_gold_price: totals.total_gold_price,
+            total_making_charge: totals.total_making_charge,
+            total_amount: totals.total_amount,
+            advance_amount: 0,
+            total_old_gold_value: 0,
+            remaining_amount: totals.remaining_amount,
+            expected_delivery_date: null,
+            actual_delivery_date: null,
+            status: hasLiveRate ? 'pending' : 'quote_requested',
+            notes: input.notes.trim(),
+          },
+        ],
+        { session }
+      );
+
+      await OrderItem.insertMany(
+        computedItems.map((item) => ({
+          order_id: orderDoc._id,
+          ...item,
+        })),
+        { session }
+      );
+
+      createdOrderId = String(orderDoc._id);
+    });
+  } finally {
+    await session.endSession();
+  }
+
+  const detail = await getOrderDetail(createdOrderId);
+  if (!detail) {
+    throw new AppError('Catalogue order creation failed unexpectedly', 500);
+  }
+  return detail;
+}
+
+export {
+  createEmployee,
+  deleteEmployee,
+  getShopInquiryThreadDetail,
+  getUserInquiryThread,
+  listEmployees,
+  listShopInquiryThreads,
+  sendCustomerInquiryMessage,
+  sendShopInquiryReply,
+  updateEmployee,
+  updateShopInquiryThread,
+} from './inquiry-queries';

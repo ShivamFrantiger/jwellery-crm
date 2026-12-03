@@ -1,4 +1,5 @@
 import type { OrderStatus } from './order-status';
+import type { InquiryThreadStatus } from '@/models/InquiryThread';
 
 export interface ConstantDTO {
   id: string;
@@ -22,10 +23,24 @@ export interface MakerDTO {
   address: string;
 }
 
+export interface CatalogItemDTO {
+  id: string;
+  name: string;
+  type: string;
+  purity: number;
+  gold_tola: number;
+  making_charge_per_piece: number;
+  making_charge_per_tola: number;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface OrderItemDTO {
   id: string;
   order_id: string;
+  catalog_item_id?: string | null;
   item_name: string;
+  item_type?: string;
   quantity: number;
   gold_tola: number;
   purity: number;
@@ -210,4 +225,77 @@ export interface FullShopReportResponse {
   orders: ReportOrderRowDTO[];
   purityBreakdown: PurityBreakdownRow[];
   statusBreakdown: StatusBreakdownRow[];
+}
+
+export interface EmployeeDTO {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  is_active: boolean;
+  assigned_users_count: number;
+  last_assigned_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface EmployeeOverviewDTO extends EmployeeDTO {
+  open_threads_count: number;
+  unread_messages_count: number;
+}
+
+export interface CatalogItemSnapshotDTO {
+  id: string | null;
+  name: string;
+  type: string;
+  purity: number;
+  gold_tola: number;
+}
+
+export interface UserInquiryMessageDTO {
+  id: string;
+  sender_role: 'customer' | 'shop';
+  body: string;
+  catalog_item: CatalogItemSnapshotDTO | null;
+  created_at: string;
+}
+
+export interface UserInquiryThreadDTO {
+  id: string;
+  shop_name: string;
+  status: InquiryThreadStatus;
+  last_message_at: string;
+  unread_count: number;
+  messages: UserInquiryMessageDTO[];
+}
+
+export interface ShopInquiryMessageDTO {
+  id: string;
+  thread_id: string;
+  sender_role: 'customer' | 'employee';
+  sender_employee_id: string | null;
+  sender_employee_name: string | null;
+  body: string;
+  catalog_item: CatalogItemSnapshotDTO | null;
+  created_at: string;
+}
+
+export interface ShopInquiryThreadSummaryDTO {
+  id: string;
+  customer: CustomerDTO;
+  employee: {
+    id: string;
+    name: string;
+    phone: string;
+    is_active: boolean;
+  } | null;
+  status: InquiryThreadStatus;
+  last_message_at: string;
+  last_message_preview: string;
+  unread_by_employee: number;
+  created_at: string;
+}
+
+export interface ShopInquiryThreadDetailDTO extends ShopInquiryThreadSummaryDTO {
+  messages: ShopInquiryMessageDTO[];
 }

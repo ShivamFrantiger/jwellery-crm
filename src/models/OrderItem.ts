@@ -2,7 +2,9 @@ import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 
 export interface IOrderItem extends Document {
   order_id: Types.ObjectId;
+  catalog_item_id?: Types.ObjectId | null;
   item_name: string;
+  item_type?: string;
   quantity: number;
   gold_tola: number;
   purity: number;
@@ -21,9 +23,19 @@ const OrderItemSchema = new Schema<IOrderItem>(
       ref: 'Order',
       required: true,
     },
+    catalog_item_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'CatalogItem',
+      default: null,
+    },
     item_name: {
       type: String,
       required: [true, 'Item name is required'],
+      trim: true,
+    },
+    item_type: {
+      type: String,
+      default: '',
       trim: true,
     },
     quantity: {

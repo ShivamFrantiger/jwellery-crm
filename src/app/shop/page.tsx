@@ -156,7 +156,8 @@ async function ShopDeskContent() {
                       grand_total: grandTotal,
                       remaining_due: remainingDue,
                     } = calculateOrderFinalAmounts({
-                      subtotal: order.total_amount,
+                      gold_price: order.total_gold_price,
+                      making_charge: order.total_making_charge,
                       advance_amount: order.advance_amount,
                       total_old_gold_value: order.total_old_gold_value,
                     });

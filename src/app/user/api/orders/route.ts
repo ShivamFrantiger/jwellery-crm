@@ -1,8 +1,16 @@
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { handleApiError, AppError } from '@/lib/api-response';
-import { createQuoteRequest, getOrdersForCustomer } from '@/lib/queries';
+import {
+  createCatalogueOrder,
+  createQuoteRequest,
+  getOrdersForCustomer,
+} from '@/lib/queries';
 import { getCustomerSession } from '@/lib/session';
-import { createQuoteRequestSchema } from '@/lib/validation';
+import {
+  createCatalogueOrderSchema,
+  createQuoteRequestSchema,
+} from '@/lib/validation';
 
 export async function GET() {
   try {
@@ -24,8 +32,25 @@ export async function POST(request: Request) {
       throw new AppError('Not authenticated', 401, 'UNAUTHENTICATED');
     }
     const body = await request.json();
-    const parsed = createQuoteRequestSchema.parse(body);
-    const order = await createQuoteRequest(session.customerId, parsed);
+    const isCatalogueOrder =
+      Array.isArray(body?.items) &&
+      body.items.length > 0 &&
+      typeof body.items[0]?.catalog_item_id === 'string';
+
+    const order = isCatalogueOrder
+      ? await createCatalogueOrder(
+          session.customerId,
+          createCatalogueOrderSchema.parse(body)
+        )
+      : await createQuoteRequest(
+          session.customerId,
+          createQuoteRequestSchema.parse(body)
+        );
+
+    revalidatePath('/user');
+    revalidatePath('/shop');
+    revalidatePath('/shop/orders');
+
     return NextResponse.json({ order }, { status: 201 });
   } catch (error) {
     return handleApiError(error);

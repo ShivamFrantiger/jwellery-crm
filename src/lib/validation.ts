@@ -2,6 +2,48 @@ import { z } from 'zod';
 import { ORDER_STATUSES } from './order-status';
 import { normalizePhone } from './pricing';
 
+export const createCatalogItemSchema = z.object({
+  name: z.string().trim().min(1, 'Item name is required').max(120),
+  type: z.string().trim().min(1, 'Item type is required').max(60),
+  purity: z.coerce
+    .number()
+    .finite()
+    .positive('Carat / purity must be greater than 0')
+    .max(100, 'Purity cannot exceed 100'),
+  gold_tola: z.coerce
+    .number()
+    .finite()
+    .positive('Gold weight (tola) must be greater than 0'),
+  making_charge_per_piece: z.coerce
+    .number()
+    .finite()
+    .min(0, 'Making charge per piece cannot be negative')
+    .default(0),
+  making_charge_per_tola: z.coerce
+    .number()
+    .finite()
+    .min(0, 'Making charge per tola cannot be negative')
+    .default(0),
+});
+
+export const updateCatalogItemSchema = createCatalogItemSchema.partial();
+
+export const createCatalogueOrderSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        catalog_item_id: z.string().trim().min(1, 'Catalogue item ID is required'),
+        quantity: z.coerce
+          .number()
+          .int('Quantity must be a whole number')
+          .min(1, 'Quantity must be at least 1')
+          .default(1),
+      })
+    )
+    .min(1, 'Select at least one catalogue item'),
+  notes: z.string().trim().max(2000).default(''),
+});
+
 export const createMakerSchema = z.object({
   name: z.string().trim().min(1, 'Maker name is required').max(120),
   phone: z
@@ -25,6 +67,54 @@ export const updateMakerSchema = z.object({
     )
     .optional(),
   address: z.string().trim().max(300).optional(),
+});
+
+export const createEmployeeSchema = z.object({
+  name: z.string().trim().min(1, 'Employee name is required').max(120),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (val) => normalizePhone(val).replace(/^\+/, '').length >= 6,
+      'Enter a valid mobile number (at least 6 digits)'
+    ),
+  address: z.string().trim().max(300).optional().default(''),
+});
+
+export const updateEmployeeSchema = z.object({
+  name: z.string().trim().min(1, 'Employee name is required').max(120).optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      (val) => normalizePhone(val).replace(/^\+/, '').length >= 6,
+      'Enter a valid mobile number (at least 6 digits)'
+    )
+    .optional(),
+  address: z.string().trim().max(300).optional(),
+  is_active: z.boolean().optional(),
+});
+
+export const sendInquiryMessageSchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Message cannot be empty')
+    .max(2000, 'Message cannot exceed 2000 characters'),
+  catalog_item_id: z.string().trim().min(1).nullable().optional(),
+});
+
+export const shopInquiryReplySchema = z.object({
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Reply cannot be empty')
+    .max(2000, 'Reply cannot exceed 2000 characters'),
+});
+
+export const updateInquiryThreadSchema = z.object({
+  status: z.enum(['open', 'resolved']).optional(),
+  employee_id: z.string().trim().min(1).optional(),
 });
 
 export const constantsSchema = z.object({
@@ -239,8 +329,16 @@ export const updateOrderSchema = z
   );
 
 export type ConstantsInput = z.infer<typeof constantsSchema>;
+export type CreateCatalogItemInput = z.infer<typeof createCatalogItemSchema>;
+export type UpdateCatalogItemInput = z.infer<typeof updateCatalogItemSchema>;
+export type CreateCatalogueOrderInput = z.infer<typeof createCatalogueOrderSchema>;
 export type CreateMakerInput = z.infer<typeof createMakerSchema>;
 export type UpdateMakerInput = z.infer<typeof updateMakerSchema>;
+export type CreateEmployeeInput = z.infer<typeof createEmployeeSchema>;
+export type UpdateEmployeeInput = z.infer<typeof updateEmployeeSchema>;
+export type SendInquiryMessageInput = z.infer<typeof sendInquiryMessageSchema>;
+export type ShopInquiryReplyInput = z.infer<typeof shopInquiryReplySchema>;
+export type UpdateInquiryThreadInput = z.infer<typeof updateInquiryThreadSchema>;
 export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderInput = z.infer<typeof updateOrderSchema>;
 export type CreateQuoteRequestInput = z.infer<typeof createQuoteRequestSchema>;

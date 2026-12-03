@@ -1,8 +1,16 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
+import { connection } from 'next/server';
 import { Gem } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
+import { getAdminSession } from '@/lib/session';
 import { AppNav, AppNavFallback } from './AppNav';
+
+async function AppNavWithSession() {
+  await connection();
+  const session = await getAdminSession();
+  return <AppNav session={session} />;
+}
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -24,7 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           <Suspense fallback={<AppNavFallback />}>
-            <AppNav />
+            <AppNavWithSession />
           </Suspense>
         </div>
       </header>

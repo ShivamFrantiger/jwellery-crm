@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 
 const CUSTOMER_COOKIE = 'customer_session';
 const ADMIN_COOKIE = 'admin_session';
+const EMPLOYEE_COOKIE = 'employee_session';
 const MAX_AGE_SECONDS = 60 * 60 * 24 * 30;
 
 export interface CustomerSessionPayload {
@@ -9,9 +10,18 @@ export interface CustomerSessionPayload {
   phone: string;
 }
 
-export interface AdminSessionPayload {
-  role: 'admin';
+export interface EmployeeSessionPayload {
+  role: 'employee';
+  employeeId: string;
+  name: string;
+  phone: string;
 }
+
+export type StaffSessionPayload =
+  | { role: 'admin' }
+  | EmployeeSessionPayload;
+
+export type AdminSessionPayload = { role: 'admin' };
 
 function getSecret(): string {
   const secret = process.env.SESSION_SECRET?.trim();
@@ -111,6 +121,28 @@ export async function setAdminSession(): Promise<void> {
   });
 }
 
+export async function setEmployeeSession(employee: {
+  employeeId: string;
+  name: string;
+  phone: string;
+}): Promise<void> {
+  const store = await cookies();
+  const payload: EmployeeSessionPayload = {
+    role: 'employee',
+    employeeId: employee.employeeId,
+    name: employee.name,
+    phone: employee.phone,
+  };
+  const token = await signSession(payload);
+  store.set(EMPLOYEE_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: MAX_AGE_SECONDS,
+  });
+}
+
 export async function clearCustomerSession(): Promise<void> {
   const store = await cookies();
   store.delete(CUSTOMER_COOKIE);
@@ -121,6 +153,11 @@ export async function clearAdminSession(): Promise<void> {
   store.delete(ADMIN_COOKIE);
 }
 
+export async function clearEmployeeSession(): Promise<void> {
+  const store = await cookies();
+  store.delete(EMPLOYEE_COOKIE);
+}
+
 export async function getCustomerSession(): Promise<CustomerSessionPayload | null> {
   const store = await cookies();
   return verifySession<CustomerSessionPayload>(
@@ -128,10 +165,32 @@ export async function getCustomerSession(): Promise<CustomerSessionPayload | nul
   );
 }
 
+export async function getEmployeeSession(): Promise<EmployeeSessionPayload | null> {
+  const store = await cookies();
+  const session = await verifySession<EmployeeSessionPayload>(
+    store.get(EMPLOYEE_COOKIE)?.value
+  );
+  if (!session || session.role !== 'employee' || !session.employeeId) {
+    return null;
+  }
+  return session;
+}
+
 export async function getAdminSession(): Promise<AdminSessionPayload | null> {
   const store = await cookies();
-  return verifySession<AdminSessionPayload>(store.get(ADMIN_COOKIE)?.value);
+  const session = await verifySession<AdminSessionPayload>(
+    store.get(ADMIN_COOKIE)?.value
+  );
+  if (!session || session.role !== 'admin') return null;
+  return session;
+}
+
+export async function getStaffSession(): Promise<StaffSessionPayload | null> {
+  const admin = await getAdminSession();
+  if (admin) return admin;
+  return getEmployeeSession();
 }
 
 export const CUSTOMER_SESSION_COOKIE = CUSTOMER_COOKIE;
 export const ADMIN_SESSION_COOKIE = ADMIN_COOKIE;
+export const EMPLOYEE_SESSION_COOKIE = EMPLOYEE_COOKIE;

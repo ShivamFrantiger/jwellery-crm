@@ -19,8 +19,13 @@ body {
 }
 
 @media print {
+  @page {
+    margin: 0;
+  }
+
   body {
     background: #ffffff !important;
     color: #000000 !important;
+    padding: 12mm !important;
   }
 }

@@ -146,29 +146,37 @@ export function calculateOrderTotals(input: OrderSummaryInput): OrderSummaryResu
   };
 }
 
-export const GST_RATE = 0.18;
+export const GOLD_GST_RATE = 0.03;
+export const MAKING_GST_RATE = 0.05;
 
 /**
  * Computes GST-inclusive grand total and remaining balance due from an order's
- * pre-tax subtotal and recorded payments.
+ * gold price (3% GST), making charge (5% GST), and recorded payments.
  */
 export function calculateOrderFinalAmounts(input: {
-  subtotal: number;
+  gold_price: number;
+  making_charge: number;
   advance_amount: number;
   total_old_gold_value: number;
 }): {
   subtotal: number;
+  gold_gst: number;
+  making_gst: number;
   gst: number;
   grand_total: number;
   remaining_due: number;
 } {
-  const subtotal = roundCurrency(input.subtotal);
-  const gst = roundCurrency(subtotal * GST_RATE);
+  const goldPrice = roundCurrency(input.gold_price);
+  const makingCharge = roundCurrency(input.making_charge);
+  const subtotal = roundCurrency(goldPrice + makingCharge);
+  const gold_gst = roundCurrency(goldPrice * GOLD_GST_RATE);
+  const making_gst = roundCurrency(makingCharge * MAKING_GST_RATE);
+  const gst = roundCurrency(gold_gst + making_gst);
   const grand_total = roundCurrency(subtotal + gst);
   const remaining_due = roundCurrency(
     Math.max(0, grand_total - input.advance_amount - input.total_old_gold_value)
   );
-  return { subtotal, gst, grand_total, remaining_due };
+  return { subtotal, gold_gst, making_gst, gst, grand_total, remaining_due };
 }
 
 export function formatCurrency(

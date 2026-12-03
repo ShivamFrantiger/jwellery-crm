@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { connection } from 'next/server';
-import { PlusCircle } from 'lucide-react';
+import { BookOpen, PlusCircle } from 'lucide-react';
 import { StatusBadge, DatabaseBanner } from '@/components/StatusBadge';
 import { formatDisplayDate } from '@/lib/date';
 import {
@@ -43,7 +43,8 @@ async function PortalOrdersContent() {
       {orders.map((order) => {
         const isQuote = order.status === 'quote_requested';
         const { remaining_due: remainingDue } = calculateOrderFinalAmounts({
-          subtotal: order.total_amount,
+          gold_price: order.total_gold_price,
+          making_charge: order.total_making_charge,
           advance_amount: order.advance_amount,
           total_old_gold_value: order.total_old_gold_value,
         });
@@ -97,13 +98,22 @@ export default function PortalPage() {
             placed.
           </p>
         </div>
-        <Link
-          href="/user/orders/new"
-          className="inline-flex items-center gap-1.5 self-start rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-amber-800"
-        >
-          <PlusCircle className="h-4 w-4" />
-          New Order Request
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 self-start">
+          <Link
+            href="/user/catalogue"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-sm font-medium text-amber-900 shadow-xs hover:bg-amber-100"
+          >
+            <BookOpen className="h-4 w-4" />
+            Browse Catalogue
+          </Link>
+          <Link
+            href="/user/orders/new"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-amber-800"
+          >
+            <PlusCircle className="h-4 w-4" />
+            Custom Order Request
+          </Link>
+        </div>
       </div>
 
       <Suspense

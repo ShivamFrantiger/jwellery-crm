@@ -3,9 +3,14 @@ import test from 'node:test';
 import {
   confirmQuoteSchema,
   constantsSchema,
+  createEmployeeSchema,
   createMakerSchema,
   createOrderSchema,
   createQuoteRequestSchema,
+  sendInquiryMessageSchema,
+  shopInquiryReplySchema,
+  updateEmployeeSchema,
+  updateInquiryThreadSchema,
   updateMakerSchema,
   updateOrderSchema,
 } from './validation';
@@ -154,4 +159,32 @@ test('createMakerSchema and updateMakerSchema validate minimal maker fields', ()
 
   const updated = updateMakerSchema.parse({ address: 'New Road' });
   assert.equal(updated.address, 'New Road');
+});
+
+test('employee and inquiry schemas validate fields properly', () => {
+  const emp = createEmployeeSchema.parse({
+    name: 'Anjali Verma',
+    phone: '98410-00010',
+  });
+  assert.equal(emp.name, 'Anjali Verma');
+  assert.equal(emp.address, '');
+
+  assert.throws(() =>
+    createEmployeeSchema.parse({ name: 'Anjali', phone: '12' })
+  );
+
+  const empPatch = updateEmployeeSchema.parse({ is_active: false });
+  assert.equal(empPatch.is_active, false);
+
+  const msg = sendInquiryMessageSchema.parse({
+    body: '  Is this 22K necklace available?  ',
+    catalog_item_id: 'abc123',
+  });
+  assert.equal(msg.body, 'Is this 22K necklace available?');
+
+  assert.throws(() => sendInquiryMessageSchema.parse({ body: '   ' }));
+  assert.throws(() => shopInquiryReplySchema.parse({ body: '' }));
+
+  const threadUpdate = updateInquiryThreadSchema.parse({ status: 'resolved' });
+  assert.equal(threadUpdate.status, 'resolved');
 });

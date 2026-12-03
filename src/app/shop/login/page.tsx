@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Suspense } from 'react';
 import { Gem, Lock } from 'lucide-react';
 import { SHOP_CONFIG } from '@/lib/config';
 
@@ -50,7 +50,7 @@ function AdminLoginForm() {
             <div className="text-sm font-semibold text-stone-900">
               {SHOP_CONFIG.shopName}
             </div>
-            <div className="text-xs text-stone-500">Shop Staff Login</div>
+            <div className="text-xs text-stone-500">Shop Owner Login</div>
           </div>
         </div>
 
@@ -86,6 +86,16 @@ function AdminLoginForm() {
             {submitting ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
+
+        <div className="mt-5 border-t border-stone-100 pt-4 text-center text-xs text-stone-500">
+          Shop employee?{' '}
+          <Link
+            href="/employee/login"
+            className="font-medium text-amber-800 hover:underline"
+          >
+            Sign in with mobile number →
+          </Link>
+        </div>
       </div>
     </div>
   );

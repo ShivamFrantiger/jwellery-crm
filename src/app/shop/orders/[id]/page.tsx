@@ -7,6 +7,10 @@ import {
   OrderManagementPanel,
   PrintBillButton,
 } from '@/components/OrderManagementPanel';
+import {
+  DownloadBillPdfButton,
+  ShareBillWhatsAppButton,
+} from '@/components/BillActions';
 import { QuoteConfirmPanel } from '@/components/QuoteConfirmPanel';
 import { DatabaseBanner, StatusBadge } from '@/components/StatusBadge';
 import { SHOP_CONFIG } from '@/lib/config';
@@ -92,7 +96,9 @@ async function OrderDetailContent({
       )
     : order.total_making_charge;
   const billSubtotal = roundCurrency(billGoldPrice + billMakingCharge);
-  const billGst = roundCurrency(billSubtotal * 0.18);
+  const billGoldGst = roundCurrency(billGoldPrice * 0.03);
+  const billMakingGst = roundCurrency(billMakingCharge * 0.05);
+  const billGst = roundCurrency(billGoldGst + billMakingGst);
   const billGrandTotal = roundCurrency(billSubtotal + billGst);
   const billOldGoldValue = isQuote
     ? roundCurrency(
@@ -102,6 +108,41 @@ async function OrderDetailContent({
   const billRemaining = roundCurrency(
     Math.max(0, billGrandTotal - order.advance_amount - billOldGoldValue)
   );
+
+  const billPdfData = {
+    orderId: order.id,
+    orderDate: order.order_date,
+    status: order.status,
+    isQuote,
+    customerName: order.customer?.name,
+    customerPhone: order.customer?.phone,
+    items: billItems.map((item) => ({
+      item_name: item.item_name,
+      quantity: item.quantity,
+      weight_tola: item.gold_tola,
+      purity_karat: item.purity,
+      gold_rate_per_tola: item.gold_rate_per_tola,
+      gold_amount: item.gold_amount,
+      total_making_charge: item.total_making_charge,
+      total_amount: item.total_amount,
+    })),
+    oldGold: billOldGold.map((og) => ({
+      description: 'Old Gold',
+      gold_tola: og.gold_tola,
+      purity_karat: og.purity,
+      depreciation_percentage: og.depreciation_percentage,
+      total_amount: og.total_amount,
+    })),
+    goldPrice: billGoldPrice,
+    makingCharge: billMakingCharge,
+    subtotal: billSubtotal,
+    goldGst: billGoldGst,
+    makingGst: billMakingGst,
+    grandTotal: billGrandTotal,
+    advanceAmount: order.advance_amount,
+    oldGoldValue: billOldGoldValue,
+    remainingDue: billRemaining,
+  };
 
   return (
     <div className="space-y-6">
@@ -124,6 +165,8 @@ async function OrderDetailContent({
               Customer Passbook
             </Link>
           )}
+          <DownloadBillPdfButton billData={billPdfData} />
+          <ShareBillWhatsAppButton billData={billPdfData} />
           <PrintBillButton />
         </div>
       </div>
@@ -352,8 +395,12 @@ async function OrderDetailContent({
               <dd className="tabular-nums">{formatCurrency(billSubtotal)}</dd>
             </div>
             <div className="flex justify-between text-stone-600">
-              <dt>GST (18%)</dt>
-              <dd className="tabular-nums">{formatCurrency(billGst)}</dd>
+              <dt>GST on Gold (3%)</dt>
+              <dd className="tabular-nums">{formatCurrency(billGoldGst)}</dd>
+            </div>
+            <div className="flex justify-between text-stone-600">
+              <dt>GST on Making (5%)</dt>
+              <dd className="tabular-nums">{formatCurrency(billMakingGst)}</dd>
             </div>
             <div className="flex justify-between border-t border-stone-200 pt-2 font-bold text-stone-900">
               <dt>Grand Total</dt>

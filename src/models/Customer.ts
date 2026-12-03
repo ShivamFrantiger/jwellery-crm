@@ -1,8 +1,9 @@
-import mongoose, { Schema, Document, Model } from 'mongoose';
+import mongoose, { Schema, Document, Model, Types } from 'mongoose';
 
 export interface ICustomer extends Document {
   name: string;
   phone: string;
+  assigned_employee_id: Types.ObjectId | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -20,6 +21,11 @@ const CustomerSchema = new Schema<ICustomer>(
       unique: true,
       trim: true,
     },
+    assigned_employee_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'Employee',
+      default: null,
+    },
   },
   {
     collection: 'customers',
@@ -30,6 +36,7 @@ const CustomerSchema = new Schema<ICustomer>(
 );
 
 CustomerSchema.index({ name: 1 });
+CustomerSchema.index({ assigned_employee_id: 1 });
 
 export const Customer: Model<ICustomer> =
   mongoose.models.Customer ||

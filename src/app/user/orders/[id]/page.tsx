@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { ArrowLeft } from 'lucide-react';
 import { DatabaseBanner, StatusBadge } from '@/components/StatusBadge';
+import { DownloadBillPdfButton } from '@/components/BillActions';
 import { formatDisplayDate } from '@/lib/date';
 import {
   calculateOrderFinalAmounts,
@@ -160,14 +161,58 @@ async function PortalOrderDetailContent({
         )}
 
         {!isQuote && (() => {
-          const { grand_total: grandTotal, remaining_due: remainingDue } =
-            calculateOrderFinalAmounts({
-              subtotal: order.total_amount,
-              advance_amount: order.advance_amount,
-              total_old_gold_value: order.total_old_gold_value,
-            });
+          const {
+            subtotal,
+            gold_gst: goldGst,
+            making_gst: makingGst,
+            grand_total: grandTotal,
+            remaining_due: remainingDue,
+          } = calculateOrderFinalAmounts({
+            gold_price: order.total_gold_price,
+            making_charge: order.total_making_charge,
+            advance_amount: order.advance_amount,
+            total_old_gold_value: order.total_old_gold_value,
+          });
+          const billPdfData = {
+            orderId: order.id,
+            orderDate: order.order_date,
+            status: order.status,
+            isQuote: false,
+            customerName: order.customer?.name,
+            customerPhone: order.customer?.phone,
+            items: order.items.map((item) => ({
+              item_name: item.item_name,
+              quantity: item.quantity,
+              weight_tola: item.gold_tola,
+              purity_karat: item.purity,
+              gold_rate_per_tola: item.gold_rate_per_tola,
+              gold_amount: item.gold_amount,
+              total_making_charge: item.total_making_charge,
+              total_amount: item.total_amount,
+            })),
+            oldGold: order.old_gold_entries.map((og) => ({
+              description: 'Old Gold',
+              gold_tola: og.gold_tola,
+              purity_karat: og.purity,
+              depreciation_percentage: og.depreciation_percentage,
+              total_amount: og.total_amount,
+            })),
+            goldPrice: order.total_gold_price,
+            makingCharge: order.total_making_charge,
+            subtotal,
+            goldGst,
+            makingGst,
+            grandTotal,
+            advanceAmount: order.advance_amount,
+            oldGoldValue: order.total_old_gold_value,
+            remainingDue,
+          };
           return (
-            <section className="mt-8 flex justify-end border-t border-stone-200 pt-6">
+            <section className="mt-8 space-y-4 border-t border-stone-200 pt-6">
+              <div className="flex justify-end">
+                <DownloadBillPdfButton billData={billPdfData} label="Download Bill (PDF)" />
+              </div>
+              <div className="flex justify-end">
               <dl className="w-full max-w-xs space-y-2 text-sm">
                 <div className="flex justify-between">
                   <dt className="text-stone-600">Grand Total</dt>
@@ -194,6 +239,7 @@ async function PortalOrderDetailContent({
                   </dd>
                 </div>
               </dl>
+              </div>
             </section>
           );
         })()}

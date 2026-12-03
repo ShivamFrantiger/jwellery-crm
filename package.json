@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "tsx --test src/lib/pricing.test.ts src/lib/validation.test.ts src/lib/report-export.test.ts"
+    "test": "tsx --test src/lib/pricing.test.ts src/lib/validation.test.ts src/lib/report-export.test.ts src/lib/employee-assignment.test.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",
