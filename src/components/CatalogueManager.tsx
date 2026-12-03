@@ -12,32 +12,31 @@ import {
 } from '@/lib/pricing';
 import type { CatalogItemDTO } from '@/lib/types';
 
-const TYPE_SUGGESTIONS = [
-  'Ring',
-  'Necklace',
-  'Bangle',
-  'Earring',
-  'Chain',
-  'Bracelet',
-  'Pendant',
-  'Set',
-];
+const CATEGORY_OPTIONS = ['Jewellery', 'Gemstone'] as const;
 
 export function CatalogueManager({
   items,
   goldRatePerTola,
+  defaultMakingPerPiece = 0,
+  defaultMakingPerTola = 0,
 }: {
   items: CatalogItemDTO[];
   goldRatePerTola: number;
+  defaultMakingPerPiece?: number;
+  defaultMakingPerTola?: number;
 }) {
   const router = useRouter();
 
   const [name, setName] = useState('');
-  const [type, setType] = useState('Ring');
+  const [type, setType] = useState<string>(CATEGORY_OPTIONS[0]);
   const [purity, setPurity] = useState('22');
   const [goldTola, setGoldTola] = useState('');
-  const [makingPerPiece, setMakingPerPiece] = useState('0');
-  const [makingPerTola, setMakingPerTola] = useState('0');
+  const [makingPerPiece, setMakingPerPiece] = useState(
+    String(defaultMakingPerPiece)
+  );
+  const [makingPerTola, setMakingPerTola] = useState(
+    String(defaultMakingPerTola)
+  );
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -96,9 +95,10 @@ export function CatalogueManager({
         return;
       }
       setName('');
+      setType(CATEGORY_OPTIONS[0]);
       setGoldTola('');
-      setMakingPerPiece('0');
-      setMakingPerTola('0');
+      setMakingPerPiece(String(defaultMakingPerPiece));
+      setMakingPerTola(String(defaultMakingPerTola));
       setMessage(`Added "${data.item.name}" to the catalogue.`);
       router.refresh();
     } catch {
@@ -212,21 +212,21 @@ export function CatalogueManager({
           </label>
 
           <label className="block">
-            <span className="text-xs font-medium text-stone-700">Type *</span>
-            <input
-              type="text"
+            <span className="text-xs font-medium text-stone-700">
+              Category *
+            </span>
+            <select
               required
-              list="catalog-type-suggestions"
               value={type}
               onChange={(e) => setType(e.target.value)}
-              placeholder="Ring, Necklace..."
-              className="mt-1 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-amber-600 focus:outline-none"
-            />
-            <datalist id="catalog-type-suggestions">
-              {TYPE_SUGGESTIONS.map((t) => (
-                <option key={t} value={t} />
+              className="mt-1 w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm focus:border-amber-600 focus:outline-none"
+            >
+              {CATEGORY_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {option}
+                </option>
               ))}
-            </datalist>
+            </select>
           </label>
 
           <label className="block">

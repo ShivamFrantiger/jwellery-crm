@@ -21,6 +21,8 @@ async function CatalogueContent() {
     <CatalogueManager
       items={items}
       goldRatePerTola={activeConstant?.gold_rate_per_tola ?? 0}
+      defaultMakingPerPiece={activeConstant?.making_charge_per_piece ?? 0}
+      defaultMakingPerTola={activeConstant?.making_charge_per_tola ?? 0}
     />
   );
 }
